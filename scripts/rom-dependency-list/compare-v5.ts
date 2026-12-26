@@ -1,14 +1,16 @@
 /** ROM grades of the SID version 5 files, which the pinned native renderers cannot read.
  *
- *   bun scripts/rom-dependency-list/compare-v5.ts <C64Music> <ROM directory> <rows.jsonl>
+ *   bun scripts/rom-dependency-list/compare-v5.ts <C64Music> <ROM directory> <rows.jsonl> [<index>/<count>]
  *
- * Renders each subtune in the WebAssembly engine without ROMs, with KERNAL and BASIC, and with all three ROMs. Identical samples over the
- * whole horizon are grade 255 by definition. Any difference ends the run with an error, because this script measures no severity. */
+ * Plays each subtune in the WebAssembly engine without ROMs, with KERNAL and BASIC, and with all three ROMs, and grades the SID register
+ * writes with the rules of scripts/rom-grade: 255 for the same writes in the same cycles, 254 for the same writes at most 2 ms apart. Any
+ * other difference ends the run with an error, because this script measures no severity. Writes to the FM chip are not recorded. */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadLibsidplayfp } from "libsidplayfp-wasm";
-import { buildInventory } from "../rom-grade/inventory.js";
+import { buildInventory, type InventoryTune } from "../rom-grade/inventory.js";
+import { clockHzOf, computeTraceFeatures, toleranceCycles, traceFromFlat, traceGrade, type Trace } from "../rom-grade/trace-core.js";
 
 const [root, romDirectory, output] = process.argv.slice(2);
 if (!root || !romDirectory || !output) throw new Error("usage: compare-v5.ts <C64Music> <ROM directory> <rows.jsonl>");
@@ -18,38 +20,58 @@ const version = JSON.parse(readFileSync(new URL("../../node_modules/libsidplayfp
 const engineName = `libsidplayfp-wasm ${version}`;
 const methodologyId = createHash("sha256").update(readFileSync(import.meta.path)).update(engineName).digest("hex");
 
-const tunes = (await buildInventory(root)).tunes.filter(tune => tune.version === 5);
+type Roms = [Uint8Array | null, Uint8Array | null, Uint8Array | null];
+
+/** Everything arrives as a parameter: Bun 1.3.1 can run an optimised closure of the tune loop with the file of the tune before. */
+function play(module: Awaited<ReturnType<typeof loadLibsidplayfp>>, file: Uint8Array, song: number, seconds: number, roms: Roms): Trace {
+  const context = new module.SidPlayerContext();
+  try {
+    if (!context.configure(48_000, true) || !context.setSystemROMs(...roms) || !context.loadSidBuffer(file)) throw new Error(context.getLastError());
+    context.selectSong(song);
+    context.setSidWriteTraceEnabled(true);
+    const writes: number[] = [];
+    let audible = false;
+    for (let rendered = 0; rendered < seconds * 96_000;) {
+      const chunk = context.render(100_000);
+      if (!chunk?.length) throw new Error(`Song ${song}: no samples after ${rendered}`);
+      audible ||= chunk.some(sample => Math.abs(sample) > 100);
+      rendered += chunk.length;
+      for (const value of context.getAndClearSidWriteTracesPacked()) writes.push(value);
+    }
+    if (!audible || !writes.length) throw new Error(`Song ${song} is silent`);
+    return traceFromFlat(writes, context.getDroppedSidWriteTraceCount() === 0, "");
+  } finally {
+    context.delete();
+  }
+}
+
+function grade(tune: InventoryTune, song: number, seconds: number, reference: Trace, variant: Trace): number {
+  const clockHz = clockHzOf(tune.clock);
+  const measure = (horizonSeconds: number) => computeTraceFeatures(reference, variant, { clockHz, horizonSeconds });
+  let features = measure(seconds);
+  // The horizon can end within a player call, so that a variant some cycles later has fewer writes. A horizon one frame earlier ends elsewhere.
+  if (features.rule === "trailing-writes") features = measure(seconds - 0.02);
+  const value = traceGrade(features, toleranceCycles(clockHz));
+  if (value === null) throw new Error(`${tune.path}#${song} plays differently without all ROMs: ${features.rule}, drift ${features.maxDriftCycles} cycles`);
+  return value;
+}
+
+// Optional: every <count>th tune from <index> on, to share the work between processes.
+const [index, count] = (process.argv[5] ?? "0/1").split("/").map(Number) as [number, number];
+const tunes = (await buildInventory(root)).tunes.filter(tune => tune.version === 5).filter((_, position) => position % count === index);
 const rows: string[] = [];
 for (const tune of tunes) {
   const file = new Uint8Array(readFileSync(path.join(root, tune.path)));
   for (const { song, seconds } of tune.songsList) {
+    const grades: Record<string, number> = {};
     for (const engine of ["sidlite", "residfp"] as const) {
       const module = await loadLibsidplayfp({ engine });
-      const digest = (roms: [Uint8Array | null, Uint8Array | null, Uint8Array | null]): string => {
-        const context = new module.SidPlayerContext();
-        try {
-          if (!context.configure(48_000, true) || !context.setSystemROMs(...roms) || !context.loadSidBuffer(file)) throw new Error(`${tune.path}: ${context.getLastError()}`);
-          context.selectSong(song);
-          const hash = createHash("sha256");
-          let audible = false;
-          for (let rendered = 0; rendered < seconds * 96_000;) {
-            const chunk = context.render(100_000);
-            if (!chunk?.length) throw new Error(`${tune.path}#${song}: no samples after ${rendered}`);
-            hash.update(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
-            audible ||= chunk.some(sample => Math.abs(sample) > 100);
-            rendered += chunk.length;
-          }
-          if (!audible) throw new Error(`${tune.path}#${song} is silent`);
-          return hash.digest("hex");
-        } finally {
-          context.delete();
-        }
-      };
-      const reference = digest([kernal, basic, chargen]);
-      if (digest([null, null, null]) !== reference || digest([kernal, basic, null]) !== reference) throw new Error(`${tune.path}#${song} plays differently in ${engine} without all ROMs`);
+      const reference = play(module, file, song, seconds, [kernal, basic, chargen]);
+      grades[`${engine}None`] = grade(tune, song, seconds, reference, play(module, file, song, seconds, [null, null, null]));
+      grades[`${engine}KernalBasic`] = grade(tune, song, seconds, reference, play(module, file, song, seconds, [kernal, basic, null]));
     }
-    rows.push(JSON.stringify({ record: "grade", md5: tune.md5, song, methodologyId, engine: engineName, grades: { sidliteNone: 255, sidliteKernalBasic: 255, residfpNone: 255, residfpKernalBasic: 255 } }));
-    console.error(`${tune.path}#${song}: identical over ${seconds} s`);
+    rows.push(JSON.stringify({ record: "grade", md5: tune.md5, song, methodologyId, engine: engineName, grades }));
+    console.error(`${tune.path}#${song}: ${JSON.stringify(grades)} over ${seconds} s`);
   }
 }
 writeFileSync(output, `${rows.join("\n")}\n`);
