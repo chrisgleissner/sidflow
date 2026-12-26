@@ -1,5 +1,12 @@
 # Changelog
 
+
+## 1.2.0 (2026-12-26)
+
+- Measure the routing of the tiny graph with 4,000 queries (#120)
+- Leave the play routine out of the similarity vector (#119)
+- Link the platform badge to the latest release (#118)
+
 ## 1.2.0
 
 Similarity no longer uses values that identify the SID play routine. Station
