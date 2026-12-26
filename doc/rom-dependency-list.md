@@ -43,7 +43,7 @@ section, no identifier and no tooling with them, and it can be consumed without 
 
 Recommended filenames, where `<N>` is the HVSC release number:
 
-- binary: `hvsc<N>-sidromdep-1.bin` (for example `hvsc85-sidromdep-1.bin`)
+- binary: `hvsc<N>-sidromdep-1.bin` (for example `hvsc86-sidromdep-1.bin`)
 - manifest: `hvsc<N>-sidromdep-1.manifest.json`
 - optional human-readable view: `hvsc<N>-sidromdep-1.json` (release asset only; never embedded)
 
@@ -101,8 +101,8 @@ line. Keys are case-sensitive; unknown keys are ignored except where stated.
 Line 1, the header record:
 
 ```json
-{"record":"header","schema":"sidflow-rom-grading-results-1","methodologyId":"<64 hex>","hvscRelease":85,
- "corpusId":"<64 hex>","songlengthsSha256":"<64 hex>","files":61157,"subtunes":87868,
+{"record":"header","schema":"sidflow-rom-grading-results-1","methodologyId":"<64 hex>","hvscRelease":86,
+ "corpusId":"<64 hex>","songlengthsSha256":"<64 hex>","files":61722,"subtunes":88856,
  "profile":{"romSetId":"<64 hex>"}}
 ```
 
@@ -126,7 +126,7 @@ Every further line, a grade record:
 |--|--|
 | `md5` | complete-file MD5, 32 lowercase hex |
 | `song` | one-based subtune, integer `1..256` |
-| `methodologyId` | optional; if present it MUST equal the header's |
+| `methodologyId` | optional; if present it MUST match the header's `methodologyId` or one declared in `profile.carriedOver` or `profile.compared` |
 | `grades` | exactly the four lane names of §5.5; each an integer `0..255`, or `null` for a lane that is not measured |
 
 Rules: `(md5, song)` is unique; the songs of a file are exactly `1..n`; the file digest of the
@@ -176,7 +176,7 @@ default.
 | 8 | binary_format_version | u16 | `1`; readers MUST reject any other value |
 | 10 | header_bytes | u16 | MUST be `224` |
 | 12 | flags | u32 | bit `0` = `INCOMPLETE_SOURCE` (§5.4); all other bits MUST be `0` |
-| 16 | hvsc_release | u32 | HVSC release number, `>= 1` (for example `85`) |
+| 16 | hvsc_release | u32 | HVSC release number, `>= 1` (for example `86`) |
 | 20 | source_files | u32 | files in the grading input (informational) |
 | 24 | source_subtunes | u32 | subtunes in the grading input (informational) |
 | 28 | file_count | u32 | FILE_TABLE records (listed files) |
@@ -197,7 +197,7 @@ default.
 | 160 | corpus_id | 32 bytes | the grading input's `corpusId` |
 | 192 | grading_methodology_sha256 | 32 bytes | the frozen grading methodology identity (`methodologyId`) |
 
-`source_files` and `source_subtunes` (61,157 and 87,868 for HVSC #85) are statements about the
+`source_files` and `source_subtunes` (61,722 and 88,856 for HVSC #86) are statements about the
 grading input, not about the list. Consumers MUST NOT use them to derive any playback decision.
 
 The offsets and lengths are redundant with the counts by design: a reader MUST check that they
@@ -486,7 +486,7 @@ It MUST NOT be embedded in a product and MUST NOT be required by a consumer. Sha
 ```json
 {
   "format": "sidromdep-1",
-  "hvscRelease": 85,
+  "hvscRelease": 86,
   "complete": true,
   "recommendedMinGrade": 128,
   "listingCeiling": 191,
@@ -541,7 +541,7 @@ The generator (`scripts/rom-dependency-list/generate.ts`) MUST:
 
 ## 13.3 Verification procedure
 
-`bun scripts/rom-dependency-list/verify.ts --bin hvsc85-sidromdep-1.bin --results grading-results.jsonl [--songlengths <Songlengths.md5>]`
+`bun scripts/rom-dependency-list/verify.ts --bin hvsc86-sidromdep-1.bin --results grading-results.jsonl [--songlengths <Songlengths.md5>]`
 
 1. decode the binary with all checks of §13.1
 2. check the manifest: format id/version, binary SHA-256 and size, `payloadSha256`, `complete` vs
@@ -565,70 +565,79 @@ A consumer pins the printed manifest SHA-256 from a trusted release, then checks
 
 # 14. Worked Example
 
-A list for HVSC #85 with `listing_ceiling = 191` and `recommended_min_grade = 128`, containing two files:
+The [HVSC #86 binary](../data/exports/hvsc86-sidromdep-1.bin) has a listing ceiling of 191
+and a recommended minimum grade of 128. It takes `224 + 674 * 17 + 1,518 * 5 = 19,272`
+bytes. The first file, `002100b97fa31cfebf0a8b9e04718931`, is
+`Computer_Adventure_BASIC.sid` and has five listed subtunes. The second,
+`00651345a47099ea7baa536e1811a7b8`, is `Strip_Poker_BASIC.sid` and has one.
 
-- `0123456789abcdef0123456789abcdef`:
-  - subtune 1: grades `0, 254, 120, 253` (`sidliteNone` no playback; `residfpNone` degraded)
-  - subtune 3: grades `255, 255, 150, 255` (`residfpNone` degraded)
-- `fedcba9876543210fedcba9876543210`:
-  - subtune 256: grades `191, 255, 254, 255` (exactly at the ceiling, so it is listed)
-
-Provenance digests are `a1…a1` (source), `b2…b2` (Songlengths), `c3…c3` (corpus) and `d4…d4`
-(grading methodology), 32 bytes each. Total size `224 + 2*17 + 3*5 = 273` bytes.
+The dump shows the header and the records for those two files.
 
 ```text
 0000  53 49 44 52 4f 4d 44 50  magic "SIDROMDP"
 0008  01 00                    binary_format_version = 1
 000a  e0 00                    header_bytes = 224
 000c  00 00 00 00              flags = 0
-0010  55 00 00 00              hvsc_release = 85
-0014  e5 ee 00 00              source_files = 61157
-0018  3c 57 01 00              source_subtunes = 87868
-001c  02 00 00 00              file_count = 2
-0020  03 00 00 00              decision_count = 3
+0010  56 00 00 00              hvsc_release = 86
+0014  1a f1 00 00              source_files = 61722
+0018  18 5b 01 00              source_subtunes = 88856
+001c  a2 02 00 00              file_count = 674
+0020  ee 05 00 00              decision_count = 1518
 0024  e0 00 00 00              file_table_offset = 224
-0028  22 00 00 00              file_table_bytes = 34
-002c  02 01 00 00              decision_table_offset = 258
-0030  0f 00 00 00              decision_table_bytes = 15
-0034  41 f6 c4 55              header_crc32 = 0x55c4f641
+0028  c2 2c 00 00              file_table_bytes = 11458
+002c  a2 2d 00 00              decision_table_offset = 11682
+0030  a6 1d 00 00              decision_table_bytes = 7590
+0034  20 c2 50 26              header_crc32 = 0x2650c220
 0038  11 00                    file_record_bytes = 17
 003a  05 00                    decision_record_bytes = 5
 003c  bf                       listing_ceiling = 191
 003d  80                       recommended_min_grade = 128
 003e  00 00                    reserved
-0040  10 d1 e7 a3 eb bc 93 0c  payload_sha256 (32 bytes)
-0048  77 96 ca e6 b4 eb 8f 8b
-0050  d0 8e 1c 16 18 64 db b9
-0058  0d c2 ad 7c ef 4d a5 bc
-0060  a1 ... a1 (32 bytes)     source_sha256
-0080  b2 ... b2 (32 bytes)     songlengths_sha256
-00a0  c3 ... c3 (32 bytes)     corpus_id
-00c0  d4 ... d4 (32 bytes)     grading_methodology_sha256
-00e0  01 23 45 67 89 ab cd ef  FILE_TABLE[0].md5
-00e8  01 23 45 67 89 ab cd ef
-00f0  01                       decision_count_minus_1 = 1 (2 decisions)
-00f1  fe dc ba 98 76 54 32 10  FILE_TABLE[1].md5
-00f9  fe dc ba 98 76 54 32 10
-0101  00                       decision_count_minus_1 = 0 (1 decision)
-0102  00 00 fe 78 fd           file 0, subtune 1: grades 0, 254, 120, 253
-0107  02 ff ff 96 ff           file 0, subtune 3: grades 255, 255, 150, 255
-010c  ff bf ff fe ff           file 1, subtune 256: grades 191, 255, 254, 255
+0040  bd 21 9b 88 54 a5 70 c5  payload_sha256
+0048  0e f2 1a 82 b6 36 b6 1c
+0050  74 0d 06 4c e0 38 dc 59
+0058  81 5c 92 e5 8f 0f 77 40
+0060  28 fe 33 ed ac 4c 73 a5  source_sha256
+0068  b2 8b 09 1a a9 9c a8 aa
+0070  aa 9d ee 39 47 fa 95 38
+0078  5a 40 66 5a e9 08 21 fe
+0080  3e 95 93 4b dc 42 25 00  songlengths_sha256
+0088  59 24 3d 50 3c a1 ed 54
+0090  c3 64 2a 50 d5 9f a0 e3
+0098  af 54 bd 73 32 08 a9 8e
+00a0  9d fa 11 dd f5 b0 16 28  corpus_id
+00a8  e5 6b f2 82 1e 3c b8 c9
+00b0  14 af 34 94 ca d7 41 d8
+00b8  20 08 84 c4 8d e7 62 97
+00c0  c9 40 cd 0c 4d 55 d6 a5  grading_methodology_sha256
+00c8  b8 b8 57 ba 10 33 21 6e
+00d0  71 09 7b 89 37 82 06 a6
+00d8  f5 e9 3a 39 b2 dd 2c f6
+00e0  00 21 00 b9 7f a3 1c fe  FILE_TABLE[0].md5
+00e8  bf 0a 8b 9e 04 71 89 31
+00f0  04                       decision_count_minus_1 = 4
+00f1  00 65 13 45 a4 70 99 ea  FILE_TABLE[1].md5
+00f9  7b aa 53 6e 18 11 a7 b8
+0101  00                       decision_count_minus_1 = 0
+...                             remaining file records
+2da2  00 00 ff 00 ff           file 0, subtune 1: grades 0, 255, 0, 255
+2da7  01 00 ff 00 ff           file 0, subtune 2: grades 0, 255, 0, 255
+2dac  02 00 ff 00 ff           file 0, subtune 3: grades 0, 255, 0, 255
+2db1  03 00 ff 00 ff           file 0, subtune 4: grades 0, 255, 0, 255
+2db6  04 00 ff 00 ff           file 0, subtune 5: grades 0, 255, 0, 255
+2dbb  00 00 ff 00 ff           file 1, subtune 1: grades 0, 255, 0, 255
+...                             remaining decision records
 ```
 
-(The `payload_sha256` and `header_crc32` bytes in the listing are those produced by the reference
-encoder; `packages/sidflow-common/test/rom-dependency-list.test.ts` pins them.)
+Lookups with the recommended minimum grade of 128:
 
-Lookups, with skip threshold `t = 128`:
-
-| md5 | subtune | lane | grade | result |
+| MD5 | Subtune | Lane | Grade | Result |
 |--|--:|--|--:|--|
-| `0123…cdef` | 1 | `sidliteNone` | 0 | listed; skip in autoplay, warn on explicit play |
-| `0123…cdef` | 1 | `residfpNone` | 120 | listed; `120 < 128`, skip |
-| `0123…cdef` | 1 | `residfpKernalBasic` | 253 | listed (its other lanes are low); this lane is not below `t`, play |
-| `0123…cdef` | 2 | any | — | unlisted (every lane `> 191`; decoders report 192); play |
-| `0123…cdef` | 3 | `residfpNone` | 150 | listed; not below `t`, play |
-| `fedc…3210` | 256 | `sidliteNone` | 191 | listed; not below `t`, play |
-| any other MD5 | any | any | — | unlisted; play |
+| `0021…8931` | 1 | `sidliteNone` | 0 | Skip in autoplay, warn on explicit play |
+| `0021…8931` | 1 | `sidliteKernalBasic` | 255 | Play |
+| `0065…a7b8` | 1 | `residfpNone` | 0 | Skip in autoplay, warn on explicit play |
+| `0065…a7b8` | 1 | `residfpKernalBasic` | 255 | Play |
+| `0065…a7b8` | 2 | Any | At least 192 | Unlisted, play |
 
 ---
 
@@ -657,21 +666,20 @@ bytes = 224 + 17 * listed_files + 5 * listed_subtunes
 
 | Listed files | Listed subtunes | Bytes | KiB |
 |--:|--:|--:|--:|
-| 1,560 | 2,636 (about 3 % of 87,868) | 39,924 | 39.0 |
+| 1,560 | 2,636 (about 3 % of 88,856) | 39,924 | 39.0 |
 | 1,600 | 2,700 | 40,924 | 40.0 |
 | 3,000 | 5,000 | 76,224 | 74.4 |
 
 The design target was at most about 40 KiB. Each additional listed file adds 17 bytes and each
 additional listed subtune 5 bytes. The listing ceiling is what bounds the count of listed subtunes.
-On the HVSC #85 grades, ceiling 253 would list 4,796 subtunes (5.5 %) in 3,361 files, 81,341 bytes,
+On the HVSC #86 grades, ceiling 253 would list 4,829 subtunes (5.4 %) in 3,387 files, 81,948 bytes,
 most of them near-perfect grades of 250 to 253; the release ceiling of 191 lists 1.7 %. Lowering the
 ceiling shrinks the file, raising it grows it; the full per-subtune grades stay available in the
 separately published grading results.
 
-Measured (HVSC #85 release list): 672 files and 1,516 subtunes are listed, 224 + 17 * 672 + 5 * 1,516 =
-19,228 bytes (18.8 KiB), about half the design estimate, because the real data clusters listed subtunes
-in fewer files than the estimate assumed. See
-[hvsc-rom-grading-results.md](research/hvsc-rom-grading-results.md).
+The HVSC #86 release list contains 674 files and 1,518 subtunes, taking
+`224 + 17 * 674 + 5 * 1,518 = 19,272` bytes (18.8 KiB). Many of the listed subtunes
+share a file, so the list takes about half the design estimate.
 
 Test coverage at scale: a synthetic grading of 61,157 files and about 80,000 subtunes with a 3 %
 listed share, spread uniformly over files, generates and verifies in well under a second
@@ -700,10 +708,9 @@ lets each consumer choose its own tolerance. 255 and 254 both mean "same music",
 requires a record; 253 is the largest value that denotes a measured, graded difference, hence the
 upper bound of the ceiling. Listing exactly the subtunes with some lane at most `C` gives the
 invariant "unlisted implies every lane above `C`" with no extra table. The ceiling is a generator
-parameter rather than a constant because the calibration showed that listing every difference
-(`C = 253`) would add about 3,300 near-perfect 250 to 253 grades that no consumer wants to skip and would make
-the HVSC #85 list four times larger (81,341 instead of 19,228 bytes); the release picks `C = 191`
-and publishes the full grades separately.
+parameter. Listing every measured difference (`C = 253`) would add 3,311 subtunes and
+make the HVSC #86 list about four times as large. The release uses `C = 191` and supplies the full
+grades separately.
 One byte per lane keeps a decision at 5 bytes. No value is reserved
 for "unknown": an unmeasured lane is not a fidelity statement, so it cannot be a grade and the
 generator refuses it (§13.2).
@@ -766,5 +773,5 @@ sidromdep-1:
 - has no "unknown" value; unmeasured lanes are refused (or, in developer output, excluded and flagged)
 - carries SHA-256 provenance for the grading results, `Songlengths.md5`, the corpus and the grading
   methodology, plus the generator's recommended skip threshold
-- is exactly `224 + 17 * files + 5 * subtunes` bytes; 19,228 bytes for HVSC #85 (672 files, 1,516 subtunes)
+- is exactly `224 + 17 * files + 5 * subtunes` bytes; 19,272 bytes for HVSC #86 (674 files, 1,518 subtunes)
 - is generated only from complete grading results and verified by an exhaustive round trip
