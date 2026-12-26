@@ -65,7 +65,7 @@ const RSID: SidOptions = { magic: "RSID" };
 
 const CASES: RuleCase[] = [
   { rule: "magic", fires: edit({}, (b) => b.write("XSID", 0, "ascii")), passes: edit(RSID, () => {}), offset: 0, bytes: "58 53 49 44" },
-  { rule: "version", fires: edit({}, (b) => b.writeUInt16BE(5, 0x04)), passes: edit({ version: 4 }, () => {}), offset: 4, bytes: "00 05" },
+  { rule: "version", fires: edit({}, (b) => b.writeUInt16BE(6, 0x04)), passes: edit({ version: 5 }, () => {}), offset: 4, bytes: "00 06" },
   { rule: "version", fires: edit({}, (b) => b.writeUInt16BE(0, 0x04)), passes: edit({ version: 1 }, () => {}), offset: 4, bytes: "00 00" },
   { rule: "header-truncated", fires: () => makeSid().subarray(0, 0x7b), passes: () => makeSid({ version: 1 }).subarray(0, 0x78), offset: 0, bytes: "" },
   { rule: "data-offset", fires: edit({}, (b) => b.writeUInt16BE(0x76, 0x06)), passes: edit({ version: 1 }, () => {}), offset: 6, bytes: "00 76" },
@@ -163,6 +163,9 @@ const CASES: RuleCase[] = [
   { rule: "reloc-overlaps-load", fires: edit({}, (b) => ((b[0x78] = 0x0f), (b[0x79] = 2))), passes: edit({}, (b) => ((b[0x78] = 0x0e), (b[0x79] = 2))), offset: 0x78, bytes: "0f 02" },
   { rule: "rsid-reloc-system-area", fires: edit(RSID, (b) => ((b[0x78] = 0x9f), (b[0x79] = 2))), passes: edit(RSID, (b) => ((b[0x78] = 0x9e), (b[0x79] = 2))), offset: 0x78, bytes: "9f 02" },
   { rule: "psid-reloc-system-area", fires: edit({}, (b) => ((b[0x78] = 0x03), (b[0x79] = 1))), passes: edit({}, (b) => ((b[0x78] = 0x04), (b[0x79] = 1))), offset: 0x78, bytes: "03 01" },
+  { rule: "flags-reserved-bits", fires: edit({ version: 5 }, (b) => b.writeUInt16BE(0x1014, 0x76)), passes: edit({ version: 5 }, (b) => b.writeUInt16BE(0x0bd4, 0x76)), offset: 0x76, bytes: "10 14" },
+  { rule: "sid-config-v5", fires: edit({ version: 5 }, (b) => (b[0x7a] = 0x72)), passes: edit({ version: 5 }, (b) => (b[0x7a] = 0x4f)), offset: 0x7a, bytes: "72 00" },
+  { rule: "sid-config-v5", fires: edit({ version: 5 }, (b) => (b[0x7a] = 0x65)), passes: edit({ version: 5 }, (b) => (b[0x7a] = 0x64)), offset: 0x7a, bytes: "65 00" },
   { rule: "sid2-address-reserved", fires: edit({}, (b) => (b[0x7a] = 0x42)), passes: edit({ version: 3 }, (b) => (b[0x7a] = 0x42)), offset: 0x7a, bytes: "42" },
   { rule: "sid3-address-reserved", fires: edit({ version: 3 }, (b) => (b[0x7b] = 0x44)), passes: edit({ version: 4 }, (b) => ((b[0x7a] = 0x42), (b[0x7b] = 0x44))), offset: 0x7b, bytes: "44" },
   { rule: "sid2-address-odd", fires: edit({ version: 3 }, (b) => (b[0x7a] = 0x43)), passes: edit({ version: 3 }, (b) => (b[0x7a] = 0xfe)), offset: 0x7a, bytes: "43" },

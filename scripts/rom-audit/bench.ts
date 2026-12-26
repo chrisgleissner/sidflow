@@ -17,7 +17,7 @@ import { readVerifiedSid, releaseLengths, corpusIdentity, toolHash } from "./inp
 import { WorkerProcess, jobTimeoutMs } from "./audit.js";
 import { RolloutLedger, ceilings } from "./ledger.js";
 import { scopeLock } from "./rollout.js";
-import { checkSidHeader } from "../../packages/sidflow-common/src/sid-header-conformance.js";
+import { checkSidHeader, sidChipCount } from "../../packages/sidflow-common/src/sid-header-conformance.js";
 import { benchmarkSample, projectCensus, type BenchmarkCandidate } from "./benchmark-model.js";
 import { stringifyDeterministic, type JsonValue } from "../../packages/sidflow-common/src/json.js";
 import { engineHashes } from "./wasm-lanes.js";
@@ -41,7 +41,7 @@ for (const file of files) {
   const entry = index.get(relative), fields = checkSidHeader(bytes).fields;
   if (!entry || !fields || fields.songs !== entry.tokens.length || createHash("md5").update(bytes).digest("hex") !== entry.md5) throw new Error(`Benchmark corpus identity mismatch ${relative}`);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const kind = fields.magic === "RSID" ? (fields.flags ?? 0) & 2 ? "BASIC" : "RSID" : fields.secondSidAddress ? "multiSID" : "PSID";
+  const kind = fields.magic === "RSID" ? (fields.flags ?? 0) & 2 ? "BASIC" : "RSID" : sidChipCount(fields) > 1 ? "multiSID" : "PSID";
   for (let song = 1; song <= fields.songs; song++) jobs.push({ path: path.join(hvsc, relative), song, sha256, kind, seconds: observationHorizon(entry.tokens[song - 1], 10).seconds });
 }
 if (jobs.some(j => j.seconds > 3600)) throw new Error("Benchmark corpus contains unsupported horizons");

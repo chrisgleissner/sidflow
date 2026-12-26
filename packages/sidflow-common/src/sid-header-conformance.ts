@@ -13,6 +13,8 @@
  * strength, the weaker wording is used and the rule says so in `note`.
  */
 
+import { readSidV5 } from "./sid-v5.js";
+
 export type SidHeaderSeverity = "violation" | "recommendation" | "undefined";
 
 export interface SidHeaderRule {
@@ -21,7 +23,7 @@ export interface SidHeaderRule {
   field: string;
   /** The spec text the rule enforces, quoted verbatim. */
   clause: string;
-  /** Line numbers of the clause in SID_file_format.txt (HVSC #85, MD5 277f7e25d40de7bef36c08eb9f0507c2). */
+  /** Line numbers of the clause in SID_file_format.txt (HVSC #85, MD5 277f7e25d40de7bef36c08eb9f0507c2; the clauses about version 5 are in HVSC #86). */
   specLines: string;
   note?: string;
 }
@@ -39,8 +41,9 @@ export const SID_HEADER_RULES = {
   "version": {
     severity: "violation",
     field: "version",
-    clause: "Valid values:\n- 0x0001\n- 0x0002 (PSID V2NG, RSID)\n- 0x0003 (PSID V2NG, RSID)\n- 0x0004 (PSID V2NG, RSID)",
-    specLines: "102-108",
+    clause: "Valid values:\n- 0x0001\n- 0x0002 (PSID V2NG, RSID)\n- 0x0003 (PSID V2NG, RSID)\n- 0x0004 (PSID V2NG, RSID)\n- 0x0005 (PSID V2NG, RSID)",
+    specLines: "105-115",
+    note: "Quoted from HVSC #86, which adds version 5.",
   },
   "header-truncated": {
     severity: "violation",
@@ -197,6 +200,13 @@ export const SID_HEADER_RULES = {
     specLines: "413",
     note: "The Valid values list gives only 0x00 for PSID V2NG (line 410); the prose says \"should\", so the weaker wording is used.",
   },
+  "sid-config-v5": {
+    severity: "violation",
+    field: "multiSidConfig",
+    clause: "Valid values:\n  - 0x02 - 0x0F",
+    specLines: "992-993",
+    note: "Quoted from HVSC #86. Fires for a reserved address configuration as well, and for one that has no address for every SID.",
+  },
   "sid3-address-reserved": {
     severity: "recommendation",
     field: "thirdSIDAddress",
@@ -293,6 +303,10 @@ export interface SidHeaderFields {
   pageLength?: number;
   secondSidAddress?: number;
   thirdSidAddress?: number;
+  /** Version 5: the address of every SID. */
+  sidAddresses?: number[];
+  /** Version 5: the tune needs an FM chip. */
+  fmChip?: boolean;
   /** loadAddress, or the little-endian word at the start of the data when loadAddress is 0. */
   effectiveLoadAddress?: number;
   /** Bytes that reach C64 memory, excluding an embedded load address. */
@@ -370,8 +384,8 @@ export function checkSidHeader(buffer: Uint8Array): SidHeaderReport {
   const rsid = magic === "RSID";
 
   const version = word(buffer, 0x04);
-  if (version < 1 || version > 4) {
-    add("version", 0x04, 2, `version ${version} is not 1-4`);
+  if (version < 1 || version > 5) {
+    add("version", 0x04, 2, `version ${version} is not 1-5`);
     return { findings };
   }
   if (rsid && version === 1) {
@@ -400,6 +414,12 @@ export function checkSidHeader(buffer: Uint8Array): SidHeaderReport {
     add("data-offset", 0x06, 2, `dataOffset ${hex(fields.dataOffset, 4)} for version ${version}, expected ${hex(headerSize, 4)}`);
   }
 
+  const v5 = version === 5 ? readSidV5(buffer) : undefined;
+  if (v5) {
+    fields.sidAddresses = v5.sidAddresses ?? [0xd400];
+    fields.fmChip = v5.fmChip;
+  }
+
   // The data is read where the file says it is, as a loader would.
   const dataStart = fields.dataOffset;
   if (dataStart <= buffer.length) {
@@ -408,8 +428,8 @@ export function checkSidHeader(buffer: Uint8Array): SidHeaderReport {
       add("no-c64-data", dataStart, buffer.length - dataStart, "loadAddress is 0 but the data is shorter than the 2-byte load address");
     } else {
       fields.effectiveLoadAddress = embeddedLoad ? buffer[dataStart]! | (buffer[dataStart + 1]! << 8) : fields.loadAddress;
-      fields.c64DataLength = buffer.length - dataStart - (embeddedLoad ? 2 : 0);
-      if (fields.c64DataLength === 0) {
+      fields.c64DataLength = buffer.length - dataStart - (embeddedLoad ? 2 : 0) - (v5?.songLengthBytes ?? 0);
+      if (fields.c64DataLength <= 0) {
         add("no-c64-data", dataStart, 0, "no C64 data follows the header");
       } else if (fields.effectiveLoadAddress + fields.c64DataLength > 0x10000) {
         add(
@@ -452,11 +472,9 @@ export function checkSidHeader(buffer: Uint8Array): SidHeaderReport {
     fields.flags = flags;
     fields.startPage = buffer[0x78]!;
     fields.pageLength = buffer[0x79]!;
-    fields.secondSidAddress = buffer[0x7a]!;
-    fields.thirdSidAddress = buffer[0x7b]!;
-
-    if (flags & 0xfc00) {
-      add("flags-reserved-bits", 0x76, 2, `flags ${hex(flags, 4)} sets reserved bits ${hex(flags & 0xfc00, 4)}`);
+    const reserved = flags & (v5 ? 0xf000 : 0xfc00);
+    if (reserved) {
+      add("flags-reserved-bits", 0x76, 2, `flags ${hex(flags, 4)} sets reserved bits ${hex(reserved, 4)}`);
     }
     const beyondMask = version === 2 ? 0x03c0 : version === 3 ? 0x0300 : 0;
     if (flags & beyondMask) {
@@ -464,6 +482,15 @@ export function checkSidHeader(buffer: Uint8Array): SidHeaderReport {
     }
 
     checkReloc(fields, rsid, add);
+    if (v5 && !v5.sidAddresses) {
+      add("sid-config-v5", 0x7a, 2, `multiSidConfig ${hex(buffer[0x7a]!, 2)} with start ${hex(buffer[0x7b]!, 2)} does not place every SID`);
+    }
+  }
+
+  // Version 5 defines the last two header bytes in another way.
+  if (version >= 2 && !v5) {
+    fields.secondSidAddress = buffer[0x7a]!;
+    fields.thirdSidAddress = buffer[0x7b]!;
 
     const sid2 = fields.secondSidAddress;
     const sid3 = fields.thirdSidAddress;
@@ -493,9 +520,12 @@ export function checkSidHeader(buffer: Uint8Array): SidHeaderReport {
     checkRsidInit(fields, add);
   }
 
-  for (const [offset, name] of [[0x16, "name"], [0x36, "author"], [0x56, "released"]] as const) {
-    for (let i = 0; i < 32; i++) {
-      const byte = buffer[offset + i]!;
+  const texts = v5?.texts ?? [0x16, 0x36, 0x56].map((offset) => buffer.subarray(offset, offset + 32));
+  for (const [index, name] of (["name", "author", "released"] as const).entries()) {
+    const text = texts[index]!;
+    const offset = text.byteOffset - buffer.byteOffset;
+    for (let i = 0; i < text.length; i++) {
+      const byte = text[i]!;
       if (byte === 0) {
         break;
       }
@@ -585,8 +615,14 @@ export interface LibsidplayfpCrossCheck {
   disagreements: string[];
 }
 
+/** How many SIDs the header asks for. */
+export function sidChipCount(fields: Pick<SidHeaderFields, "sidAddresses" | "secondSidAddress" | "thirdSidAddress">): number {
+  return fields.sidAddresses?.length ?? 1 + (fields.secondSidAddress ? 1 : 0) + (fields.thirdSidAddress ? 1 : 0);
+}
+
 /** SID chip bases the header declares, decoded strictly by the spec's valid-address rules. */
 export function declaredSidChipBases(fields: SidHeaderFields): number[] {
+  if (fields.sidAddresses) return [...fields.sidAddresses];
   const bases = [0xd400];
   const sid2 = fields.secondSidAddress ?? 0;
   const sid3 = fields.thirdSidAddress ?? 0;

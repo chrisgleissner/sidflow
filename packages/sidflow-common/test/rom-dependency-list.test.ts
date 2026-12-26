@@ -189,7 +189,7 @@ describe("codec", () => {
     expect(() => decodeRomDependencyList(patch((b) => { b[decisionStart] = 9; }))).toThrow(/strictly ascending/);
   });
 
-  test("worked example from doc/rom-dependency-list.md section 14", () => {
+  test("encodes a small list with fixed header and payload bytes", () => {
     const bin = encodeRomDependencyList({
       hvscRelease: 85, sourceFiles: 61157, sourceSubtunes: 87868, incompleteSource: false, listingCeiling: 191, recommendedMinGrade: 128,
       provenance: { sourceSha256: "a1".repeat(32), songlengthsSha256: "b2".repeat(32), corpusId: "c3".repeat(32), gradingMethodologySha256: "d4".repeat(32) },
@@ -206,6 +206,20 @@ describe("codec", () => {
     expect(Buffer.from(bin.subarray(224)).toString("hex")).toBe(
       "0123456789abcdef0123456789abcdef" + "01" + "fedcba9876543210fedcba9876543210" + "00" +
       "0000fe78fd" + "02ffff96ff" + "ffbfff" + "feff");
+  });
+
+  test("decodes the HVSC #86 worked example from the shipped list", async () => {
+    const bin = await readFile(new URL("../../../data/exports/hvsc86-sidromdep-1.bin", import.meta.url));
+    const list = decodeRomDependencyList(bin);
+    expect(bin.length).toBe(19_272);
+    expect(list.header).toMatchObject({ hvscRelease: 86, sourceFiles: 61_722, sourceSubtunes: 88_856, fileCount: 674, decisionCount: 1518 });
+    const adventure = "002100b97fa31cfebf0a8b9e04718931";
+    const poker = "00651345a47099ea7baa536e1811a7b8";
+    for (let subtune = 1; subtune <= 5; subtune++) {
+      expect(list.lookup(adventure, subtune)).toEqual({ listed: true, grades: g(0, 255, 0, 255), minGrade: 0 });
+    }
+    expect(list.lookup(poker, 1)).toEqual({ listed: true, grades: g(0, 255, 0, 255), minGrade: 0 });
+    expect(list.lookup(poker, 2)).toEqual({ listed: false, grades: g(192, 192, 192, 192), minGrade: 192 });
   });
 
   test("listing ceiling is a parameter: lists iff some lane <= ceiling; unlisted lower bound is ceiling+1", () => {
@@ -291,7 +305,7 @@ function resultsText(options: ResultsOptions = {}): { text: string; songlengths:
   const files = options.files ?? FILES;
   const songlengths = options.songlengths ?? fixtureSongs(files);
   const header = {
-    record: "header", schema: GRADING_RESULTS_SCHEMA, methodologyId: "5e".repeat(32), hvscRelease: 85, corpusId: "4b".repeat(32),
+    record: "header", schema: GRADING_RESULTS_SCHEMA, methodologyId: "5e".repeat(32), hvscRelease: 86, corpusId: "4b".repeat(32),
     songlengthsSha256: sha256Hex(songlengths), files: files.length, subtunes: files.reduce((s, f) => s + f.grades.length, 0),
     profile: { romSetId: romSetId(), engines: ["sidlite", "residfp"] }, ...options.header,
   };
@@ -384,9 +398,9 @@ describe("generator and verifier", () => {
     const base = { resultsPath: input.results, songlengthsPath: input.songlengthsPath, listingCeiling: 253, recommendedMinGrade: 128 };
     const runA = await generateRomDependencyList({ ...base, outDir: path.join(root, "outA") });
     const runB = await generateRomDependencyList({ ...base, outDir: path.join(root, "outB") });
-    const names = outputNames(85);
-    expect(names.bin).toBe("hvsc85-sidromdep-1.bin");
-    expect(names.manifest).toBe("hvsc85-sidromdep-1.manifest.json");
+    const names = outputNames(86);
+    expect(names.bin).toBe("hvsc86-sidromdep-1.bin");
+    expect(names.manifest).toBe("hvsc86-sidromdep-1.manifest.json");
     for (const file of [names.bin, names.manifest, names.json]) {
       expect(Buffer.compare(await readFile(path.join(root, "outA", file)), await readFile(path.join(root, "outB", file)))).toBe(0);
     }

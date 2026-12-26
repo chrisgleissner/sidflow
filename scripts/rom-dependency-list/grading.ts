@@ -88,6 +88,10 @@ export function parseGradingResults(bytes: Uint8Array, options: { allowIncomplet
   if (profile && typeof profile.romSetId === "string" && profile.romSetId !== romSetId()) fail(`profile.romSetId ${profile.romSetId} is not the reference ROM set ${romSetId()}`);
   const header: GradingHeader = { methodologyId: h.methodologyId, hvscRelease: h.hvscRelease, corpusId: h.corpusId, songlengthsSha256: h.songlengthsSha256, files: h.files, subtunes: h.subtunes, profile };
 
+  // Rows can come from an earlier release or a direct comparison, which the profile then names.
+  const sources = [...((profile?.carriedOver as unknown[] | undefined) ?? []), ...(profile?.compared ? [profile.compared] : [])] as Array<{ methodologyId?: unknown }>;
+  const methodologies = new Set<unknown>([header.methodologyId, ...sources.map((source) => source.methodologyId)]);
+
   const rows = new Map<string, Map<number, MaybeGrades>>();
   let rowCount = 0;
   let unmeasuredRows = 0;
@@ -96,7 +100,7 @@ export function parseGradingResults(bytes: Uint8Array, options: { allowIncomplet
     if (r.record !== "grade") fail(`line ${i + 1}: expected a grade record`);
     if (!isHex(r.md5, HEX32)) fail(`line ${i + 1}: md5 must be 32 lowercase hex characters`);
     if (typeof r.song !== "number" || !Number.isInteger(r.song) || r.song < 1 || r.song > ROM_DEP_MAX_SUBTUNE) fail(`line ${i + 1}: song must be an integer 1..256`);
-    if (r.methodologyId !== undefined && r.methodologyId !== header.methodologyId) fail(`line ${i + 1}: methodologyId differs from the header`);
+    if (r.methodologyId !== undefined && !methodologies.has(r.methodologyId)) fail(`line ${i + 1}: methodologyId differs from the header`);
     const g = r.grades as Record<string, unknown> | undefined;
     if (!g || typeof g !== "object" || Object.keys(g).length !== ROM_DEP_LANE_NAMES.length) fail(`line ${i + 1}: grades must name exactly the four lanes`);
     const grades = {} as MaybeGrades;

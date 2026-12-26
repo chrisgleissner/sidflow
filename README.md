@@ -12,6 +12,9 @@ A seamless stream of similar Commodore 64 SID songs.
 
 SIDFlow analyses your Commodore 64 SID music collection. It extracts audio features, learns your taste, and generates a continuous stream of similar tracks.
 
+SIDFlow 1.1.0 uses `libsidplayfp-wasm` 1.3.0 to read and play SID files through version 5,
+including tunes that use up to 10 SIDs or an FM expansion chip.
+
 ## Choose your path
 
 Start with the outcome you need; each path is independent at first and leads to the relevant detailed reference.
@@ -112,9 +115,12 @@ The [sidflow-data README](https://github.com/chrisgleissner/sidflow-data#readme)
 
 Choose a published flavour by runtime need; the companion repository remains the authoritative source for release-specific asset names, checksums, and download instructions.
 
-**Start with lite.** It reproduces the full export's top-25 neighbours at R@25 = 0.987 and
-its favourite-seeded stations at 98% overlap, in 8 MB against 982 MB. Full is for consumers
-that specifically need `features_json` or SQL access.
+The HVSC #86 similarity export covers **88,855 tracks in 61,721 files**. It excludes
+`MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Summer_Song.sid` because no player can play it.
+
+**Start with lite.** In HVSC #85 measurements, lite reproduces the full export's top-25
+neighbours at R@25 = 0.987 and its favourite-seeded stations at 98% overlap, in 8 MB against
+982 MB. The sizes below are for HVSC #85. Use full for `features_json` or SQL access.
 
 | Flavour | Bytes | Use it when | Formal specification |
 |---|---:|---|---|
@@ -133,10 +139,10 @@ at all. SIDFlow measures this for every HVSC subtune and publishes a small list 
 embed to skip or warn about the affected tunes. This is independent of the similarity
 classification: it neither reads nor changes the `sidcorr` exports.
 
-**Status:** complete for HVSC #85. All 87,868 subtunes in 61,157 files are graded on **SIDLite and
-reSIDfp** (pinned `libsidplayfp-wasm@1.1.1`), each with no ROMs and with KERNAL+BASIC only, against
-the same engine with all three authentic ROMs. See the
-[full results](doc/research/hvsc-rom-grading-results.md).
+HVSC #86 has **88,856 graded subtunes in 61,722 files**. The results carry over grades for
+87,509 subtunes from HVSC #85, add native grades for 1,267 subtunes, and include 80 version 5
+subtunes compared with `libsidplayfp-wasm` 1.3.0. The version 5 comparison records SID register
+writes. Its trace excludes writes to the FM chip.
 
 ### How a subtune is graded
 
@@ -155,20 +161,19 @@ metric, the calibration corpus and the acceptance gates, including a listening t
 
 ### Results at a glance
 
-- Without ROMs, **1,468 subtunes in 627 files** grade below 128 in at least one engine, 1.67% of
-  HVSC. Nearly all of them are BASIC programs (RSID files with the BASIC flag); only 53 other RSID
-  and 28 PSID subtunes are affected.
-- With KERNAL+BASIC supplied, every subtune grades 255 except one, which reads the character ROM
-  (Wacek/Acid_Flashback, 242/243).
-- The two engines agree on which side of 128 a subtune falls for all but 3 subtunes.
+- Without ROMs, **1,470 subtunes in 629 files** grade below 128 in at least one engine, 1.65% of
+  the graded subtunes.
+- With KERNAL+BASIC supplied, both engines grade 255 for every subtune except one,
+  which grades 243 on SIDLite and 242 on reSIDfp.
+- Without ROMs, the two engines disagree on whether the grade is below 128 for four subtunes.
 
 ### Use the SID ROM Dependency List
 
-The **SID ROM Dependency List** (format `sidromdep-1`) is the embeddable result: 19,228 bytes for
-HVSC #85, keyed by full-file MD5 and one-based subtune, with the four lane grades of every subtune
-that has a lane at or below the listing ceiling 191. It is checked in at
-[`data/exports/hvsc85-sidromdep-1.bin`](data/exports/hvsc85-sidromdep-1.bin) with its
-[manifest](data/exports/hvsc85-sidromdep-1.manifest.json). It does not need the similarity exports.
+The **SID ROM Dependency List** (format `sidromdep-1`) for HVSC #86 takes **19,272 bytes**.
+It lists **1,518 subtunes in 674 files**, keyed by full-file MD5 and one-based subtune.
+Each listed subtune has four lane grades and at least one grade at or below the listing
+ceiling of 191. The [binary](data/exports/hvsc86-sidromdep-1.bin) and
+[manifest](data/exports/hvsc86-sidromdep-1.manifest.json) are checked in.
 
 A player applies four rules:
 
@@ -184,31 +189,29 @@ reader from it alone. Verify a list against the grading results it came from:
 
 ```bash
 bun scripts/rom-dependency-list/verify.ts \
-  --bin data/exports/hvsc85-sidromdep-1.bin --results grading-results.jsonl
+  --bin data/exports/hvsc86-sidromdep-1.bin --results grading-results.jsonl
 ```
 
 ### Where results are published
 
-The grading results and the list are published in the
-[sidflow-data release `1.0.0`](https://github.com/chrisgleissner/sidflow-data/releases/tag/1.0.0),
-next to the similarity exports: every sidflow-data release carries every classification, and the
-[latest](https://github.com/chrisgleissner/sidflow-data/releases/latest) always has all of them.
-Data releases are immutable and carry the evidence needed to audit every grade. Its notes break
-the affected subtunes down by the ROMs they need.
+[sidflow-data](https://github.com/chrisgleissner/sidflow-data/releases) distributes ROM grading
+assets alongside the similarity exports. The detailed [HVSC #85 results](doc/research/hvsc-rom-grading-results.md)
+and [sidflow-data 1.0.0 release](https://github.com/chrisgleissner/sidflow-data/releases/tag/1.0.0)
+record the earlier run.
 
-| Asset | Purpose |
+| HVSC #86 asset | Purpose |
 |---|---|
-| `hvsc85-sidromdep-1.bin` / `.manifest.json` | The embeddable list and its manifest (also checked in here) |
-| `hvsc85-sidromdep-1.json` | The same records in readable JSON, with HVSC paths |
-| `hvsc85-rom-grading-results.jsonl.gz` | All 87,868 subtunes × 4 lanes, the input the list is derived from |
-| `hvsc85-rom-grading-research-export.jsonl.gz` | Per-lane trace features and audio severities behind every grade |
-| `hvsc85-rom-grading-evidence.tgz` | Checkpoint, scope, methodology identity, progress log and calibration report |
-| `SHA256SUMS` | Checksums of all assets |
+| `hvsc86-sidromdep-1.bin` / `.manifest.json` | The embeddable list and its manifest |
+| `hvsc86-sidromdep-1.json` | The same records in readable JSON, with HVSC paths |
+| `hvsc86-rom-grading-results.jsonl.gz` | Four lane grades for each of the 88,856 subtunes |
+| `hvsc86-rom-grading-research-export.jsonl.gz` | Research details for the new native grades |
+| `hvsc86-rom-grading-evidence.tgz` | Evidence for the grading run |
 
-### Reproduce the grading
+### Reproduce the HVSC #85 grading
 
 Use Linux with Node/npm, git, Python 3, `g++`, make, autoconf/automake, libtool, pkg-config and
-xa65 (`xa`). Allow 16 GB RAM; 32 GB is preferable. From a clean checkout:
+xa65 (`xa`). Allow 16 GB RAM, with 32 GB preferred. Use a SIDFlow 1.0.0 checkout for
+this run.
 
 ```bash
 # Install, build, fetch and verify HVSC #85 and the three ROMs, build both native renderers.
@@ -449,11 +452,15 @@ If you already have a local HVSC copy elsewhere, point `sidPath` in `.sidflow.js
 
 **1. Reclassify the entire HVSC collection and generate the export:**
 
-Classifying all 61,787 SID files of HVSC 85, which declare 87,868 songs. **Every song is classified**, including very short ones.
+Run the full classification for a fresh collection. To reuse features from an earlier
+HVSC release, follow [Move to a newer HVSC release](#move-to-a-newer-hvsc-release).
 
 ### Which part of a tune is analysed
 
-The first seconds of a tune are its least characteristic part — a fade-in, a bare bass line, a title jingle — so analysis skips them. A *fixed* skip is wrong for short tunes, and HVSC is full of them: with a flat 15-second skip, 16,398 of 87,868 songs (18.66%) were described by a window that opened after the music had already stopped, leaving 34 of the 58 similarity dimensions at a shared default. The skip therefore scales with the tune:
+Analysis skips introductions such as fade-ins, bare bass lines and title jingles. With a
+fixed 15-second skip, the analysis window starts after the end of 16,398 of 87,868 songs
+(18.66%) in HVSC #85. Those songs share default values for 34 of the 58 similarity
+dimensions. SIDFlow scales the skip with the tune length.
 
 | Song length | Skipped | Analysed |
 |---|---|---|
@@ -685,6 +692,52 @@ Sample record: [doc/examples/classification-vector-sample.json](doc/examples/cla
 | `Hybrid` | SIDFlow combines WAV and SID evidence |
 
 ---
+
+## Move to a newer HVSC release
+
+Use fresh output directories and keep a local copy of both releases. First, plan the
+similarity update. The plan puts new and changed files in `delta/C64Music` and tracks
+unchanged files that moved. In `added.json`, set `sidPath` to `delta/C64Music`, set
+`classifiedPath` to `added`, and use the same feature settings as the published data.
+
+```bash
+bun scripts/extend-corpus.ts plan --from /path/old/C64Music --to /path/new/C64Music --out delta
+./scripts/sidflow-classify --config added.json --sid-engine sidlite
+```
+
+Set `features` to the path of the `features_*.jsonl` file in `added`. Repeat `--added` for
+any additional feature files. Use `--skip <sid path>` for a file no player can play.
+
+```bash
+bun scripts/extend-corpus.ts merge --base published-features.jsonl.gz --plan delta/plan.json \
+  --added "$features" --sid-engine sidlite --render-engine wasm --out merged
+```
+
+Set `classifiedPath` to `merged` and `sidPath` to the new collection for the
+[similarity export](#analyse-and-publish-a-sid-collection).
+
+For ROM grading, put the new release at `$SIDFLOW_WORKSPACE/hvsc/C64Music` alongside the
+ROMs and native renderers expected by `run-full.sh`. The grader must recognise the new
+release's corpus identity. Put the keys for new or changed files that the native renderers
+can read in `grade-keys.txt`, one `<sha256>#<song>` per line using the full file hash
+and the one-based subtune number. The version 5 comparison
+uses the full new tree and selects version 5 files itself. Decompress the previous grading
+results to `previous-results.jsonl` before finalizing.
+
+```bash
+ROM_GRADE_KEYS=grade-keys.txt ROM_GRADE_OUT=grade bash scripts/rom-grade/run-full.sh
+bun scripts/rom-dependency-list/compare-v5.ts "$SIDFLOW_WORKSPACE/hvsc/C64Music" \
+  "$SIDFLOW_WORKSPACE/roms" v5-rows.jsonl
+bun scripts/rom-grade/finalize.ts grade --carry-over previous-results.jsonl --compared v5-rows.jsonl
+bun scripts/rom-dependency-list/generate.ts --results grade/grading-results.jsonl \
+  --listing-ceiling 191 --recommended-min-grade 128 \
+  --songlengths "$SIDFLOW_WORKSPACE/hvsc/C64Music/DOCUMENTS/Songlengths.md5" --out romlist
+bun scripts/rom-dependency-list/verify.ts --bin romlist/hvsc86-sidromdep-1.bin \
+  --results grade/grading-results.jsonl \
+  --songlengths "$SIDFLOW_WORKSPACE/hvsc/C64Music/DOCUMENTS/Songlengths.md5"
+```
+
+Use the new release number in the binary filename passed to `verify.ts`.
 
 ## Operate and validate SIDFlow
 

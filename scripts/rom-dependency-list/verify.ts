@@ -3,7 +3,7 @@
  * Verify a SID ROM Dependency List against the grading results it was derived from.
  *
  *   bun scripts/rom-dependency-list/verify.ts \
- *     --bin out/hvsc85-sidromdep-1.bin --results workspace/rom-grading/grading-results.jsonl \
+ *     --bin out/hvsc86-sidromdep-1.bin --results workspace/rom-grading/grading-results.jsonl \
  *     [--songlengths .../Songlengths.md5]
  *
  * Checks: header CRC-32, payload SHA-256, structure and canonical ordering (decoder); manifest agreement

@@ -30,36 +30,36 @@
     },
     "packages/sidflow-classify": {
       "name": "@sidflow/classify",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@sidflow/common": "workspace:*",
         "@tensorflow/tfjs": "^4.22.0",
         "@tensorflow/tfjs-backend-wasm": "^4.22.0",
         "@tensorflow/tfjs-node": "^4.22.0",
         "essentia.js": "^0.1.3",
-        "libsidplayfp-wasm": "^1.0.1",
+        "libsidplayfp-wasm": "^1.3.0",
       },
     },
     "packages/sidflow-common": {
       "name": "@sidflow/common",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "7zip-min": "^1.3.1",
         "@ffmpeg/core": "0.11.0",
         "@ffmpeg/ffmpeg": "0.11.6",
-        "libsidplayfp-wasm": "^1.0.1",
+        "libsidplayfp-wasm": "^1.3.0",
       },
     },
     "packages/sidflow-fetch": {
       "name": "@sidflow/fetch",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@sidflow/common": "workspace:*",
       },
     },
     "packages/sidflow-performance": {
       "name": "@sidflow/performance",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "playwright": "^1.48.0",
         "yaml": "^2.6.0",
@@ -70,21 +70,21 @@
     },
     "packages/sidflow-play": {
       "name": "@sidflow/play",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@sidflow/common": "workspace:*",
       },
     },
     "packages/sidflow-rate": {
       "name": "@sidflow/rate",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@sidflow/common": "workspace:*",
       },
     },
     "packages/sidflow-train": {
       "name": "@sidflow/train",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@sidflow/classify": "workspace:*",
         "@sidflow/common": "workspace:*",
@@ -93,7 +93,7 @@
     },
     "packages/sidflow-web": {
       "name": "@sidflow/web",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@ffmpeg/core": "0.11.0",
         "@ffmpeg/ffmpeg": "0.11.6",
@@ -115,7 +115,7 @@
         "ffmpeg-static": "^5.2.0",
         "hls.js": "^1.5.11",
         "jsonwebtoken": "^9.0.2",
-        "libsidplayfp-wasm": "^1.0.1",
+        "libsidplayfp-wasm": "^1.3.0",
         "lucide-react": "^0.552.0",
         "next": "16.0.1",
         "react": "19.2.0",
@@ -1464,7 +1464,7 @@
 
     "levn": ["levn@0.4.1", "", { "dependencies": { "prelude-ls": "^1.2.1", "type-check": "~0.4.0" } }, "sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ=="],
 
-    "libsidplayfp-wasm": ["libsidplayfp-wasm@1.0.1", "", {}, "sha512-uOFxkjxVJdBhMSOzxHCj9PDCtDe69adr9GTDSpFUixzRo5+Jo6FMjEAWyDsZzENwnxaidQpFKxCbtUrGpU0BJw=="],
+    "libsidplayfp-wasm": ["libsidplayfp-wasm@1.3.0", "", {}, "sha512-4qusT+aLnVMO3gEo4TL0LpVGr1ciD1wpiHzR/x3rQPZSmrs0xWAxRhlKVpwDb+oPjoeiz4tCnsoKDytdkXplDQ=="],
 
     "libsidplayfp-wasm-audit": ["libsidplayfp-wasm@1.1.1", "", {}, "sha512-SJ9JSUWoUDGsMERqzryFqcJVDn1/XzFCWjXitxDbiWEDoeGK3ALqe1UtQOlr2vk6LHqk8XdXBR+IoqHOZQ3Ozg=="],
 

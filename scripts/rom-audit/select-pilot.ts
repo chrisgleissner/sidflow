@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkSidHeader } from "../../packages/sidflow-common/src/sid-header-conformance.js";
+import { checkSidHeader, sidChipCount } from "../../packages/sidflow-common/src/sid-header-conformance.js";
 import { stringifyDeterministic, type JsonValue } from "../../packages/sidflow-common/src/json.js";
 import { releaseLengths } from "./inputs.js";
 import { observationHorizon } from "./methodology.js";
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
     for (let song = 1; song <= fields.songs; song++) {
       const horizon = observationHorizon(tokens[song - 1], 10);
       all.push({ path: file, song, songs: fields.songs, start: fields.startSong, magic: fields.magic, basic: fields.magic === "RSID" && !!((fields.flags ?? 0) & 2),
-        sids: 1 + (fields.secondSidAddress ? 1 : 0) + (fields.thirdSidAddress ? 1 : 0), token: tokens[song - 1], required: horizon.seconds, readsOsc3 });
+        sids: sidChipCount(fields), token: tokens[song - 1], required: horizon.seconds, readsOsc3 });
     }
   }
   const chosen = new Map<string, Candidate>();

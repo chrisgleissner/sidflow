@@ -1,5 +1,5 @@
 /** Header-derived context dimensions of a SID file (file type, clock, SID model, chip count). */
-import { checkSidHeader } from "../../packages/sidflow-common/src/sid-header-conformance.js";
+import { checkSidHeader, sidChipCount } from "../../packages/sidflow-common/src/sid-header-conformance.js";
 
 export type SidKind = "PSID" | "RSID" | "BASIC" | "multiSID";
 export type SidModel = "6581" | "8580" | "either" | "unknown";
@@ -21,7 +21,7 @@ export function sidInfo(bytes: Uint8Array): SidInfo {
   if (!fields) throw new Error("Not a SID file");
   const flags = fields.version >= 2 ? fields.flags ?? 0 : 0;
   const declared = (["unknown", "PAL", "NTSC", "either"] as const)[(flags >> 2) & 3]!;
-  const chips = 1 + (fields.secondSidAddress ? 1 : 0) + (fields.thirdSidAddress ? 1 : 0);
-  const kind: SidKind = fields.magic === "RSID" ? (flags & 2 ? "BASIC" : "RSID") : fields.secondSidAddress ? "multiSID" : "PSID";
+  const chips = sidChipCount(fields);
+  const kind: SidKind = fields.magic === "RSID" ? (flags & 2 ? "BASIC" : "RSID") : chips > 1 ? "multiSID" : "PSID";
   return { kind, clock: declared === "NTSC" ? "NTSC" : "PAL", clockDeclared: declared, model: MODELS[(flags >> 4) & 3]!, chips, songs: fields.songs, version: fields.version };
 }

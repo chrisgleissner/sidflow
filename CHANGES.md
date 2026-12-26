@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.0 (2026-12-26)
+
+### SID file version 5
+
+SIDFlow reads version 5 headers and uses `libsidplayfp-wasm` 1.3.0 for playback and
+classification of tunes with up to 10 SIDs or an FM expansion chip.
+
+### Extend a collection to a new release
+
+`extend-corpus.ts` keeps the features of unchanged or moved files, combines them with
+features from new or changed files, and recalculates ratings across the collection.
+ROM grading can carry over grades for unchanged files and use a separate SID register
+comparison for version 5 tunes.
+
+### HVSC #86 data
+
+The similarity export covers 88,855 tracks in 61,721 files.
+`MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Summer_Song.sid` is omitted because no player can play it.
+The ROM grading covers 88,856 subtunes in 61,722 files. The checked-in
+`hvsc86-sidromdep-1` list takes 19,272 bytes and contains 1,518 subtunes in 674 files.
+
 ## 1.0.0 (2026-10-31)
 
 ### No change to the similarity classification or its exports

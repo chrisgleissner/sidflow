@@ -372,7 +372,11 @@ export class SidAudioEngine {
         if (!context.setFilterConfig(config)) {
             throw new Error(context.getLastError());
         }
-        this.filterConfig = { ...this.filterConfig, ...config };
+        const previous = { ...this.filterConfig };
+        // Both keys set the same capacitors, and caps6581 wins when a new context replays them.
+        if (config.old6581Caps !== undefined)
+            delete previous.caps6581;
+        this.filterConfig = { ...previous, ...config };
     }
     supportsFilterConfig() {
         return this.context?.supportsFilterConfig() ?? false;
