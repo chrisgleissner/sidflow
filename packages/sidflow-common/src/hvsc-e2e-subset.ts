@@ -107,6 +107,7 @@ function parseReleasedYear(released: string): number | null {
 }
 
 function deriveChipCount(metadata: SidFileMetadata): number {
+  if (metadata.sidAddresses) return metadata.sidAddresses.length;
   let chipCount = 1;
   if (metadata.secondSIDAddress) {
     chipCount += 1;

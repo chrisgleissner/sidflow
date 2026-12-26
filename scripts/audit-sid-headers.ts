@@ -159,9 +159,10 @@ async function main(): Promise<void> {
       if (fields.flags !== undefined) {
         increment(census.clock!, CLOCK[(fields.flags >> 2) & 3]!);
         increment(census.sidModel1!, MODEL[(fields.flags >> 4) & 3]!);
-        if (fields.version >= 3) increment(census.sidModel2!, MODEL[(fields.flags >> 6) & 3]!);
-        if (fields.version >= 4) increment(census.sidModel3!, MODEL[(fields.flags >> 8) & 3]!);
+        if (fields.version >= 3 && !fields.sidAddresses) increment(census.sidModel2!, MODEL[(fields.flags >> 6) & 3]!);
+        if (fields.version === 4) increment(census.sidModel3!, MODEL[(fields.flags >> 8) & 3]!);
         for (let bit = 0; bit < 16; bit++) if (fields.flags & (1 << bit)) increment(census.flagBits!, `${fields.magic} bit ${bit}`);
+        if (fields.sidAddresses) continue;
         increment(census.secondSIDAddress!, `v${fields.version} $${(fields.secondSidAddress ?? 0).toString(16).toUpperCase().padStart(2, "0")}`);
         increment(census.thirdSIDAddress!, `v${fields.version} $${(fields.thirdSidAddress ?? 0).toString(16).toUpperCase().padStart(2, "0")}`);
       }

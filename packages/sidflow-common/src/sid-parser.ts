@@ -4,6 +4,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { readSidV5 } from "./sid-v5.js";
 
 /**
  * Video standard (clock) for playback
@@ -26,7 +27,7 @@ export type SidType = "PSID" | "RSID";
 export interface SidFileMetadata {
   /** File type: PSID or RSID */
   type: SidType;
-  /** Header version (1-4) */
+  /** Header version (1-5) */
   version: number;
   /** Song title (Windows-1252 encoding) */
   title: string;
@@ -50,6 +51,8 @@ export interface SidFileMetadata {
   secondSIDAddress?: string | null;
   /** Third SID address in $Dxx0 format (v4+) */
   thirdSIDAddress?: string | null;
+  /** Addresses of all SIDs (v5), which has one model for all of them */
+  sidAddresses?: string[];
   /** Load address */
   loadAddress: number;
   /** Init address */
@@ -157,8 +160,8 @@ export function parseSidFileFromBuffer(buffer: Buffer): SidFileMetadata {
 
   // Parse version
   const version = readWord(buffer, 0x04);
-  if (version < 1 || version > 4) {
-    throw new Error(`Invalid SID version: ${version} (must be 1-4)`);
+  if (version < 1 || version > 5) {
+    throw new Error(`Invalid SID version: ${version} (must be 1-5)`);
   }
 
   // Verify buffer is large enough for this version
@@ -194,9 +197,10 @@ export function parseSidFileFromBuffer(buffer: Buffer): SidFileMetadata {
   }
 
   // Parse text fields (32 bytes each, Windows-1252 encoding)
-  const title = readString(buffer, 0x16, 32);
-  const author = readString(buffer, 0x36, 32);
-  const released = readString(buffer, 0x56, 32);
+  const v5 = version === 5 ? readSidV5(buffer) : undefined;
+  const [title, author, released] = v5
+    ? v5.texts.map((text) => Buffer.from(text).toString("latin1").trim()) as [string, string, string]
+    : [readString(buffer, 0x16, 32), readString(buffer, 0x36, 32), readString(buffer, 0x56, 32)];
 
   // Initialize metadata with basic fields
   const metadata: SidFileMetadata = {
@@ -224,7 +228,9 @@ export function parseSidFileFromBuffer(buffer: Buffer): SidFileMetadata {
     // Decode SID models (bits 4-5, 6-7, 8-9)
     metadata.sidModel1 = decodeSidModel((flags >> 4) & 0x03);
 
-    if (version >= 3) {
+    if (v5) {
+      metadata.sidAddresses = (v5.sidAddresses ?? [0xd400]).map((address) => `$${address.toString(16).toUpperCase()}`);
+    } else if (version >= 3) {
       const sidModel2Bits = (flags >> 6) & 0x03;
       metadata.sidModel2 = sidModel2Bits === 0 ? metadata.sidModel1 : decodeSidModel(sidModel2Bits);
 
@@ -233,7 +239,7 @@ export function parseSidFileFromBuffer(buffer: Buffer): SidFileMetadata {
       metadata.secondSIDAddress = decodeSidAddress(secondSIDAddressByte);
     }
 
-    if (version >= 4) {
+    if (version === 4) {
       const sidModel3Bits = (flags >> 8) & 0x03;
       metadata.sidModel3 = sidModel3Bits === 0 ? metadata.sidModel1 : decodeSidModel(sidModel3Bits);
 
@@ -276,6 +282,10 @@ export function sidMetadataToJson(metadata: SidFileMetadata): Record<string, unk
 
   if (metadata.thirdSIDAddress) {
     result.thirdSIDAddress = metadata.thirdSIDAddress;
+  }
+
+  if (metadata.sidAddresses) {
+    result.sidAddresses = metadata.sidAddresses;
   }
 
   // Include addresses for reference

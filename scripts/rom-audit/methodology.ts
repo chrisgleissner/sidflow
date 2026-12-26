@@ -196,11 +196,11 @@ export function validateRecord(record: CensusRecord, engines: readonly RomAuditE
 
 /**
  * Does the SID header name the model of every chip? PSID v2+ flags: bits 4-5 first chip, 6-7 second, 8-9 third, each
- * 0 unknown, 1 MOS6581, 2 MOS8580, 3 either. Where it does, the consumer's fallback model never applies.
+ * 0 unknown, 1 MOS6581, 2 MOS8580, 3 either; in version 5 bits 4-5 hold for every chip. Where it does, the consumer's fallback model never applies.
  */
-export function headerFixesSidModels(header: { version?: number; flags?: number; secondSidAddress?: number; thirdSidAddress?: number } | undefined): boolean {
+export function headerFixesSidModels(header: { version?: number; flags?: number; secondSidAddress?: number; thirdSidAddress?: number; sidAddresses?: number[] } | undefined): boolean {
   if (!header || !Number.isInteger(header.version) || (header.version as number) < 2 || !Number.isInteger(header.flags)) return false;
-  const flags = header.flags as number, chips = 1 + (header.secondSidAddress ? 1 : 0) + (header.thirdSidAddress ? 1 : 0);
+  const flags = header.flags as number, chips = header.sidAddresses ? 1 : 1 + (header.secondSidAddress ? 1 : 0) + (header.thirdSidAddress ? 1 : 0);
   for (let chip = 0; chip < chips; chip++) { const model = (flags >> (4 + 2 * chip)) & 3; if (model !== 1 && model !== 2) return false; }
   return true;
 }

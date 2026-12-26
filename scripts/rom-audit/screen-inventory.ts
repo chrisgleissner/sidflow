@@ -4,7 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { releaseLengths, RELEASE_DOCUMENTS } from "./inputs.js";
 import { observationHorizon, headerFixesSidModels } from "./methodology.js";
-import { checkSidHeader } from "../../packages/sidflow-common/src/sid-header-conformance.js";
+import { checkSidHeader, sidChipCount } from "../../packages/sidflow-common/src/sid-header-conformance.js";
 import type { BenchmarkCandidate } from "./benchmark-model.js";
 export const HVSC85_CORPUS="4b66fe03e72e18155ee4e14a0a7fd3f2c4de2ed1a467296156d5642e716f132e";
 export interface ScreenTune {path:string;sha256:string;md5:string;modelFixed:boolean;jobs:BenchmarkCandidate[]}
@@ -18,7 +18,7 @@ export async function screenInventory(root: string) {
       const relative=files[i]!,bytes=await readFile(path.join(root,relative)),entry=lengths.get(relative),check=checkSidHeader(bytes),h=check.fields;
       const md5=createHash("md5").update(bytes).digest("hex"),sha256=createHash("sha256").update(bytes).digest("hex");
       if(!entry||!h||entry.md5!==md5||h.songs!==entry.tokens.length||check.findings.some(f=>f.severity==="violation"))throw new Error(`Release/header mismatch ${relative}`);
-      const kind=h.magic==="RSID"?((h.flags??0)&2?"BASIC":"RSID"):h.secondSidAddress?"multiSID":"PSID";
+      const kind=h.magic==="RSID"?((h.flags??0)&2?"BASIC":"RSID"):sidChipCount(h)>1?"multiSID":"PSID";
       tunes[i]={path:relative,sha256,md5,modelFixed:headerFixesSidModels(h),jobs:entry.tokens.map((token,index)=>({path:path.resolve(root,relative),sha256,song:index+1,seconds:observationHorizon(token,10).seconds,kind}))};
     }
   }));
