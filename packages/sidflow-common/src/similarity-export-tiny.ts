@@ -7,7 +7,7 @@ import { writeCanonicalJsonFile } from "./canonical-writer.js";
 import { ensureDir, pathExists } from "./fs.js";
 import type { JsonValue } from "./json.js";
 import { loadSonglengthsData } from "./songlengths.js";
-import { decodeLiteSimilarityExport } from "./similarity-export-lite.js";
+import { decodeLiteSimilarityExport, readLiteSimilarityManifest } from "./similarity-export-lite.js";
 import {
   computePortableManifestPath,
   readPortableBundlePayload,
@@ -16,6 +16,7 @@ import {
 } from "./similarity-bundle-file.js";
 import {
   buildSimilarityTrackId,
+  readEmbeddedManifest,
   type SimilarityExportRecommendation,
 } from "./similarity-export.js";
 import { compareUtf8Bytewise } from "./utf8-byte-order.js";
@@ -31,7 +32,7 @@ import {
   buildLocalScalingDistance,
   buildMutualProximityModel,
 } from "./similarity-hubness.js";
-import { cosineSimilarity, weightsForDimensions } from "./vector-similarity.js";
+import { cosineSimilarity, readVectorWeights } from "./vector-similarity.js";
 import {
   packCompactRatings,
   pickRandomRows,
@@ -637,32 +638,6 @@ function computeFallbackNeighborCandidates(
   });
 }
 
-/**
- * Inherit the HVSC release from the lite bundle this tiny export is derived from.
- *
- * Read from lite's sidecar manifest rather than from the local workspace, for the same
- * reason lite reads it from the SQLite: the derived bundle describes the source's
- * corpus, and if the deriving machine's collection has since moved on, the source is
- * the one telling the truth about these identities.
- */
-async function readLiteManifestHvscVersion(sourceLitePath: string): Promise<string | null> {
-  const liteManifestPath = computePortableManifestPath(sourceLitePath);
-  try {
-    const parsed = JSON.parse(await readFile(liteManifestPath, "utf8")) as { hvsc_version?: unknown };
-    return typeof parsed.hvsc_version === "string" ? parsed.hvsc_version : null;
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT" && code !== "ENOTDIR") {
-      console.debug(
-        `Could not read hvsc_version from ${liteManifestPath}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
-    return null;
-  }
-}
-
 function describeHvscRootForManifest(hvscRoot: string): string {
   const normalized = hvscRoot.replace(/\\/g, "/").replace(/\/+$/g, "");
   if (!normalized) {
@@ -772,6 +747,7 @@ function buildSourceVectorSimilarity(
     }
   }
 
+  const weights = readVectorWeights(readEmbeddedManifest(database), dimensions || undefined);
   const complete = dimensions > 0 && rawByOrdinal.every((vector) => vector?.length === dimensions);
   if (!complete) {
     // A mixed-width or partial vector set cannot be packed, and silently comparing vectors of
@@ -781,13 +757,12 @@ function buildSourceVectorSimilarity(
       const leftVector = rawByOrdinal[left];
       const rightVector = rawByOrdinal[right];
       if (leftVector && rightVector && leftVector.length === rightVector.length) {
-        return cosineSimilarity(leftVector, rightVector);
+        return cosineSimilarity(leftVector, rightVector, weights);
       }
       return cosine(fallbackVectors[left] ?? [], fallbackVectors[right] ?? []);
     };
   }
 
-  const weights = weightsForDimensions(dimensions);
   const scale = Array.from({ length: dimensions }, (_, index) => Math.sqrt(weights?.[index] ?? 1));
   const packed = new Float64Array(rows.length * dimensions);
   for (let ordinal = 0; ordinal < rows.length; ordinal += 1) {
@@ -840,17 +815,7 @@ const SHIPPED_ALPHA = 1.5;
  */
 const SHIPPED_IN_DEGREE_CAP_MULTIPLE = 64;
 
-/**
- * Slots reserved for the seed's own nearest neighbours, before diversification chooses the rest.
- *
- * Two of three. Chosen by the guardrail rather than by preference: diversifying every slot drops
- * composer lift 21.12% against the withdrawn 0.8.2, and the release refuses more than 5%. Reserving
- * one slot leaves it at -14.4%; reserving two brings it to **-1.44%** while raising nDCG@10 33.0%.
- * The cost is measured and accepted — greedy routing recall falls from 1.00% to 0.80% and the
- * fixed-seed station median from 6,332 to 2,364 — because station length comes from the client's
- * drifting query, not from the graph, and retrieval quality has no other source. §5 of the design
- * document carries the sweep.
- */
+/** Two slots keep the nearest matches. One slot supports graph navigation. */
 const SHIPPED_FORCED_NEAREST_SLOTS = 2;
 
 /**
@@ -919,7 +884,17 @@ export async function buildTinySimilarityExport(
   for (const row of rows) {
     filePathCounts.set(row.sid_path, (filePathCounts.get(row.sid_path) ?? 0) + 1);
   }
+  const liteManifest = await readLiteSimilarityManifest(options.sourceLitePath);
+  const liteWeights = readVectorWeights(liteManifest, decodedLite.rows[0]?.vector.length);
   const vectors = rows.map(parseVector);
+  const scale = liteWeights?.map(Math.sqrt);
+  const similarityVectors = scale
+    ? vectors.map((vector) => {
+      const weighted = vector.map((value, index) => value * scale[index]!);
+      const magnitude = Math.hypot(...weighted);
+      return magnitude > 0 ? weighted.map((value) => value / magnitude) : weighted;
+    })
+    : vectors;
   const styleTable = buildStyleTable();
   const md548Context = await resolveMd548Context(options.hvscRoot);
   const fileIdentityTable = Buffer.alloc(filePaths.length * 6);
@@ -1020,20 +995,20 @@ export async function buildTinySimilarityExport(
   // parameter sweep that chose its settings, and the two earlier designs it replaces.
   let candidates: Array<Array<NeighbourCandidate>> | null = null;
   let similarityBetween: (left: number, right: number) => number = (left, right) =>
-    cosine(vectors[left] ?? [], vectors[right] ?? []);
+    cosine(similarityVectors[left] ?? [], similarityVectors[right] ?? []);
   if (options.neighborSqlitePath) {
     const neighborDatabase = new Database(options.neighborSqlitePath, { readonly: true, strict: true });
     try {
       candidates = buildNeighborCandidatesFromSqliteHint(rows, neighborDatabase);
       if (candidates) {
-        similarityBetween = buildSourceVectorSimilarity(rows, neighborDatabase, vectors);
+        similarityBetween = buildSourceVectorSimilarity(rows, neighborDatabase, similarityVectors);
       }
     } finally {
       neighborDatabase.close();
     }
   }
   if (!candidates) {
-    candidates = computeFallbackNeighborCandidates(rows, vectors);
+    candidates = computeFallbackNeighborCandidates(rows, similarityVectors);
   }
 
   const selection = resolveNeighbourSelectionSettings(options.neighbourSelection);
@@ -1127,7 +1102,7 @@ export async function buildTinySimilarityExport(
     binary_format_version: 2,
     generated_at: new Date().toISOString(),
     corpus_version: options.corpusVersion ?? path.basename(options.sourceLitePath, path.extname(options.sourceLitePath)),
-    hvsc_version: options.hvscVersion ?? (await readLiteManifestHvscVersion(options.sourceLitePath)) ?? HVSC_VERSION_UNKNOWN,
+    hvsc_version: options.hvscVersion ?? liteManifest?.hvsc_version ?? HVSC_VERSION_UNKNOWN,
     track_count: rows.length,
     file_count: filePaths.length,
     style_count: PERSONA_IDS.length,
@@ -1451,21 +1426,6 @@ export async function openTinySimilarityDataset(
       sourcePath: filePath,
       trackCount,
       hasTrackIdentity: true,
-      /**
-       * Tiny carries no vectors. Its 1.8 MB is file identities, per-file subsong
-       * counts, style masks, packed ratings and a 3-neighbour graph -- which is why
-       * its size barely moved when the vector went from 4 to 58 dimensions.
-       *
-       * This used to report `true` while `getTrackVectors()` synthesised
-       * [e, m, c, p ?? 3]: a 4-element rating vector with at most 125 distinct
-       * positions across 87,868 tracks, sitting exactly at the legacy ratings width,
-       * so it received no weighting either. A consumer that branched on this flag and
-       * did centroid arithmetic silently reproduced the 0.5-era degeneracy this
-       * release exists to have fixed.
-       *
-       * Tiny's retrieval model is a decayed walk over the neighbour graph, not vector
-       * search. Saying so is the honest answer.
-       */
       hasVectorData: false,
     },
     readRandomTracksExcluding(limit, excludedTrackIds, random) {

@@ -1,264 +1,123 @@
-/**
- * Retrieval quality of an exported neighbour graph: composer lift and nDCG@10.
- *
- * This is the guardrail. A graph that streams forever through worse matches is not an
- * improvement, so the structural gains from the construction have to be bought without giving up
- * match quality — the release requires no more than a 5% relative regression against 0.8.2.
- *
- * ## What is measured, and against what label
- *
- * Both metrics use the composer directory as the relevance label, via
- * `scripts/station-quality/metrics.ts`. That harness is reused rather than reimplemented because
- * its two subtleties are easy to get wrong and both matter here:
- *
- * - **Same-file siblings are excluded from the ranking and from the ideal.** Another subsong of the
- *   tune already playing is trivially "same composer" and would inflate the score without producing
- *   a better station. With 14.42% of rank-1 neighbours being siblings, not excluding them would
- *   make the metric mostly a measure of subsong density.
- * - **Chance is computed over the population the neighbours are drawn from**, so lift is a
- *   multiple of what random retrieval would achieve on this corpus rather than a bare precision.
- *
- * ## Usage
- *
- *   node scripts/run-bun.mjs run scripts/neighbour-graph/retrieval-quality.ts \
- *     --sqlite <full>.sqlite --manifest <full>.manifest.json \
- *     --tiny tmp/rebuild-0.8.2/sidcorr-hvsc-full-sidcorr-tiny-1.sidcorr \
- *     --tiny tmp/new/sidcorr-hvsc-full-sidcorr-tiny-1.sidcorr \
- *     --seeds 8000
- *
- * `--tiny` may be repeated; each bundle is measured and the second onward is reported as a relative
- * change against the first, which is the form the 5% guardrail is stated in. With no `--tiny` the
- * full export's own neighbour table is measured at `--k`.
- *
- * Flags:
- *   --k N        neighbours per seed to score (default 10)
- *   --seeds N    seed sample size (default 8000, 0 for every track)
- *   --json PATH  write the measurements as JSON
- */
+/** Check cover retrieval and tool share for a published similarity export. */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { Database } from "bun:sqlite";
-import { decodeTinyNeighbourGraph } from "../../packages/sidflow-common/src/index.js";
-import { groupRetrieval, type Track } from "../station-quality/metrics.js";
-import { ndcgAtK } from "../station-quality/harness.js";
+import { decodeTinyNeighbourGraph, parseSidFile } from "../../packages/sidflow-common/src/index.js";
+import { parseStil } from "../rom-audit/analysis.js";
+import { coverAuc, coverPairs, sameToolShare, type CoverTrack } from "../station-quality/release-checks.js";
 import {
   loadFullExportNeighbours,
   loadFullExportTracks,
+  loadWeightedVectors,
   readFullExportManifest,
   sampleOrdinals,
 } from "./full-export.js";
 
-interface Options {
-  sqlite: string;
-  manifest: string;
-  tiny: string[];
-  k: number;
-  seeds: number;
-  json?: string;
-}
-
-function parseOptions(argv: string[]): Options {
-  const options: Options = { sqlite: "", manifest: "", tiny: [], k: 10, seeds: 8_000 };
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index]!;
-    const next = argv[index + 1];
-    switch (argument) {
-      case "--sqlite":
-        options.sqlite = next ?? "";
-        index += 1;
-        break;
-      case "--manifest":
-        options.manifest = next ?? "";
-        index += 1;
-        break;
-      case "--tiny":
-        if (next) {
-          options.tiny.push(next);
-        }
-        index += 1;
-        break;
-      case "--k":
-        options.k = Number.parseInt(next ?? "", 10);
-        index += 1;
-        break;
-      case "--seeds":
-        options.seeds = Number.parseInt(next ?? "", 10);
-        index += 1;
-        break;
-      case "--json":
-        options.json = next;
-        index += 1;
-        break;
-      default:
-        throw new Error(`Unknown argument: ${argument}`);
+function parseOptions(argv: string[]) {
+  const args = new Map<string, string>();
+  const tiny: string[] = [];
+  for (let index = 0; index < argv.length; index += 2) {
+    const flag = argv[index]!;
+    const value = argv[index + 1];
+    if (!["--sqlite", "--manifest", "--hvsc", "--cover-baseline", "--tools", "--max-tool-share",
+      "--tiny", "--k", "--seeds", "--json"].includes(flag) || !value || value.startsWith("--")) {
+      throw new Error(`Invalid option: ${flag}`);
+    }
+    if (flag === "--tiny") {
+      tiny.push(value);
+    } else {
+      args.set(flag, value);
     }
   }
-  if (!options.sqlite || !options.manifest) {
-    throw new Error("--sqlite and --manifest are required; they supply the corpus and its labels.");
+  const sqlite = args.get("--sqlite");
+  const manifest = args.get("--manifest");
+  const hvsc = args.get("--hvsc");
+  const coverBaseline = Number(args.get("--cover-baseline"));
+  const maxToolShare = Number(args.get("--max-tool-share") ?? 0.35);
+  const k = Number(args.get("--k") ?? 10);
+  const seeds = Number(args.get("--seeds") ?? 8000);
+  if (!sqlite || !manifest || !hvsc || !(coverBaseline >= 0 && coverBaseline <= 1)) {
+    throw new Error("--sqlite, --manifest, --hvsc and --cover-baseline are required. Supply an AUC between 0 and 1.");
   }
-  return options;
+  if (!(maxToolShare >= 0 && maxToolShare <= 1) || !Number.isInteger(k) || k < 1 || !Number.isInteger(seeds) || seeds < 0) {
+    throw new Error("Supply a tool share between 0 and 1, a positive integer k and a non-negative integer seed count.");
+  }
+  return { sqlite, manifest, hvsc, coverBaseline, tiny, k, seeds, maxToolShare, tools: args.get("--tools"), json: args.get("--json") };
 }
 
-export interface QualityResult {
-  label: string;
-  neighboursPerSeed: number;
-  composerLift: number;
-  composerPrecision: number;
-  chance: number;
-  ndcgAt10: number;
-  seedsScored: number;
-  sameFileRate: number;
-}
-
-function measure(
-  label: string,
-  tracks: Track[],
-  targetsBySeed: Int32Array,
-  slotsPerSeed: number,
-  fileOrdinalByTrack: Int32Array,
-  seedOrdinals: Int32Array,
-  k: number,
-): QualityResult {
-  const rankOrdinals = (seed: number, limit: number): number[] => {
-    const out: number[] = [];
-    for (let slot = 0; slot < slotsPerSeed && out.length < limit; slot += 1) {
-      const target = targetsBySeed[(seed * slotsPerSeed) + slot]!;
-      if (target >= 0) {
-        out.push(target);
-      }
+function readTools(filePath: string): Map<string, string> {
+  const labels: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+  if (!labels || typeof labels !== "object" || Array.isArray(labels)) {
+    throw new Error("The tool file must be a JSON object mapping SID paths to tool names.");
+  }
+  const tools = new Map<string, string>();
+  for (const [sidPath, name] of Object.entries(labels)) {
+    if (typeof name !== "string") {
+      throw new Error(`Invalid tool name for ${sidPath}`);
     }
-    return out;
-  };
-
-  const seedTracks = [...seedOrdinals].map((ordinal) => tracks[ordinal]!);
-  const ordinalOfTrack = new Map(tracks.map((track, ordinal) => [track.trackId, ordinal]));
-  const lift = groupRetrieval(
-    seedTracks,
-    (seed) => {
-      const ordinal = ordinalOfTrack.get(seed.trackId)!;
-      return rankOrdinals(ordinal, k).map((target) => tracks[target]!);
-    },
-    k,
-  );
-  const ndcg = ndcgAtK(tracks, rankOrdinals, 10, [...seedOrdinals]);
-
-  let sameFile = 0;
-  let edges = 0;
-  for (const seed of seedOrdinals) {
-    for (const target of rankOrdinals(seed, k)) {
-      edges += 1;
-      if (fileOrdinalByTrack[target] === fileOrdinalByTrack[seed]) {
-        sameFile += 1;
-      }
+    if (name.trim() && name.trim().toLowerCase() !== "*unidentified*") {
+      tools.set(sidPath.replace(/^\//, ""), name);
     }
   }
-
-  return {
-    label,
-    neighboursPerSeed: slotsPerSeed,
-    composerLift: lift.lift,
-    composerPrecision: lift.precisionAtK,
-    chance: lift.chance,
-    ndcgAt10: ndcg.mean,
-    seedsScored: lift.seeds,
-    sameFileRate: edges === 0 ? 0 : sameFile / edges,
-  };
-}
-
-function formatResult(result: QualityResult, baseline?: QualityResult): string {
-  const relative = (value: number, against: number): string =>
-    against === 0 ? "n/a" : `${value >= against ? "+" : ""}${(((value / against) - 1) * 100).toFixed(2)}%`;
-  const lines = [
-    `=== ${result.label} ===`,
-    `slots per seed ${result.neighboursPerSeed}, seeds scored ${result.seedsScored}`,
-    `composer lift ${result.composerLift.toFixed(4)}`
-    + ` (precision ${(result.composerPrecision * 100).toFixed(2)}%,`
-    + ` chance ${(result.chance * 100).toFixed(4)}%)`
-    + (baseline ? `  ${relative(result.composerLift, baseline.composerLift)} vs baseline` : ""),
-    `nDCG@10 ${result.ndcgAt10.toFixed(4)}`
-    + (baseline ? `  ${relative(result.ndcgAt10, baseline.ndcgAt10)} vs baseline` : ""),
-    `same-file edges ${(result.sameFileRate * 100).toFixed(2)}%`,
-  ];
-  if (baseline) {
-    const liftDrop = 1 - (result.composerLift / baseline.composerLift);
-    const ndcgDrop = 1 - (result.ndcgAt10 / baseline.ndcgAt10);
-    const worst = Math.max(liftDrop, ndcgDrop);
-    lines.push(
-      `guardrail (no more than 5% relative regression): ${worst <= 0.05 ? "PASS" : "FAIL"}`
-      + ` — worst regression ${(worst * 100).toFixed(2)}%`,
-    );
-  }
-  return lines.join("\n");
+  return tools;
 }
 
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
   const manifest = readFullExportManifest(options.manifest);
+  const stil = parseStil(new TextDecoder("windows-1252").decode(
+    readFileSync(path.join(options.hvsc, "DOCUMENTS", "STIL.txt")),
+  ));
+  const tools = options.tools ? readTools(options.tools) : undefined;
   const database = new Database(options.sqlite, { readonly: true, strict: true });
-  const results: QualityResult[] = [];
   try {
     const exported = loadFullExportTracks(database);
-    // The harness's Track carries a vector field it does not use for these two metrics — both are
-    // computed from the supplied ranking and the composer label — so it is left empty rather than
-    // loading 87,868 vectors this script has no use for.
-    const tracks: Track[] = exported.trackIds.map((trackId, ordinal) => ({
-      trackId,
-      sidPath: exported.sidPaths[ordinal]!,
-      vector: [],
-      e: 0,
-      m: 0,
-      c: 0,
-    }));
-    const seedOrdinals = options.seeds > 0
-      ? sampleOrdinals(exported.trackCount, options.seeds, 20_260_730)
-      : Int32Array.from({ length: exported.trackCount }, (_, index) => index);
-
-    if (options.tiny.length === 0) {
-      const neighbours = loadFullExportNeighbours(database, exported, manifest.neighbor_count_per_track);
-      results.push(measure(
-        `sidcorr-1 neighbours, k=${options.k}`,
-        tracks,
-        neighbours.targets,
-        manifest.neighbor_count_per_track,
-        exported.fileOrdinalByTrack,
-        seedOrdinals,
-        options.k,
-      ));
-    } else {
-      for (const tinyPath of options.tiny) {
-        const decoded = await decodeTinyNeighbourGraph(tinyPath);
-        if (decoded.trackCount !== exported.trackCount) {
-          throw new Error(
-            `${tinyPath} holds ${decoded.trackCount} tracks and the full export holds `
-            + `${exported.trackCount}; they are different corpora.`,
-          );
-        }
-        results.push(measure(
-          tinyPath,
-          tracks,
-          decoded.targets,
-          decoded.neighborsPerTrack,
-          decoded.fileOrdinalByTrack,
-          seedOrdinals,
-          options.k,
-        ));
+    const tracks: CoverTrack[] = [];
+    const headers = new Map<string, Pick<CoverTrack, "author" | "startSong">>();
+    for (const [ordinal, sidPath] of exported.sidPaths.entries()) {
+      let header = headers.get(sidPath);
+      if (!header && sidPath.startsWith("MUSICIANS/") && stil.has(sidPath)) {
+        header = await parseSidFile(path.join(options.hvsc, sidPath));
+        headers.set(sidPath, header);
       }
+      tracks.push({ sidPath, songIndex: exported.songIndexes[ordinal]!,
+        author: header?.author ?? "", startSong: header?.startSong ?? 1 });
+    }
+    const vectors = loadWeightedVectors(database, exported, manifest.vector_weights);
+    const covers = coverAuc(tracks, vectors, coverPairs(tracks, stil), options.coverBaseline);
+    const seeds = sampleOrdinals(exported.trackCount, options.seeds || exported.trackCount, 20_260_730);
+    const measureTools = (targets: Int32Array, slots: number) =>
+      sameToolShare(exported.sidPaths, targets, slots, seeds, options.k, options.maxToolShare, tools);
+    const neighbours = loadFullExportNeighbours(database, exported, manifest.neighbor_count_per_track);
+    const toolChecks = [{ bundle: options.sqlite, ...measureTools(neighbours.targets, neighbours.neighboursPerTrack) }];
+    for (const tinyPath of options.tiny) {
+      const tiny = await decodeTinyNeighbourGraph(tinyPath);
+      if (tiny.trackCount !== exported.trackCount || tiny.fileOrdinalByTrack.some(
+        (file, track) => file !== exported.fileOrdinalByTrack[track],
+      )) {
+        throw new Error(`Track layout of ${tinyPath} differs from the full export.`);
+      }
+      toolChecks.push({ bundle: tinyPath, ...measureTools(tiny.targets, tiny.neighborsPerTrack) });
+    }
+
+    const results = { coverAuc: covers, sameToolShare: toolChecks };
+    const output = `${JSON.stringify(results, null, 2)}\n`;
+    process.stdout.write(output);
+    if (options.json) {
+      writeFileSync(options.json, output);
+    }
+    if (covers.status === "fail" || toolChecks.some((check) => check.status === "fail")) {
+      process.exitCode = 1;
     }
   } finally {
     database.close();
   }
-
-  const [baseline] = results;
-  results.forEach((result, index) => {
-    process.stdout.write(`${formatResult(result, index === 0 ? undefined : baseline)}\n\n`);
-  });
-  if (options.json) {
-    writeFileSync(options.json, `${JSON.stringify(results, null, 2)}\n`);
-    process.stdout.write(`wrote ${options.json}\n`);
-  }
 }
 
-main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((error: unknown) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  });
+}

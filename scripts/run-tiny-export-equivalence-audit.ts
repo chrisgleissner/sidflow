@@ -757,7 +757,7 @@ function spearmanAt(left: string[], right: string[], limit: number): number {
   return pearsonCorrelation(leftValues, rightValues);
 }
 
-function meanPairwiseSimilarity(vectors: number[][]): number {
+function meanPairwiseSimilarity(vectors: number[][], weights: readonly number[] | null): number {
   if (vectors.length < 2) {
     return 0;
   }
@@ -765,7 +765,7 @@ function meanPairwiseSimilarity(vectors: number[][]): number {
   let total = 0;
   for (let leftIndex = 0; leftIndex < vectors.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < vectors.length; rightIndex += 1) {
-      total += cosineSimilarity(vectors[leftIndex]!, vectors[rightIndex]!);
+      total += cosineSimilarity(vectors[leftIndex]!, vectors[rightIndex]!, weights);
       count += 1;
     }
   }
@@ -1380,6 +1380,8 @@ async function main(): Promise<void> {
         const portableDuplicateSidRate = duplicateSidRate(portableQueue);
         const thresholds = COMPARISON_THRESHOLDS[portableDataset.format];
 
+        const fullCoherence = meanPairwiseSimilarity(fullVectors, fullHandle.info.vectorWeights ?? null);
+        const portableCoherence = meanPairwiseSimilarity(portableVectors, portableDataset.handle.info.vectorWeights ?? null);
         const metric: StationRunMetrics = {
           comparisonFormat: portableDataset.format,
           personaId,
@@ -1393,9 +1395,9 @@ async function main(): Promise<void> {
           comparedTrackCount: overlap.compared,
           jaccard: round(jaccardAt(fullIds, portableIds, Math.min(fullIds.length, portableIds.length, stationSize))),
           spearman: round(spearmanAt(fullIds, portableIds, Math.min(fullIds.length, portableIds.length, stationSize))),
-          coherenceFull: round(meanPairwiseSimilarity(fullVectors)),
-          coherencePortable: round(meanPairwiseSimilarity(portableVectors)),
-          coherenceDelta: round(Math.abs(meanPairwiseSimilarity(fullVectors) - meanPairwiseSimilarity(portableVectors))),
+          coherenceFull: round(fullCoherence),
+          coherencePortable: round(portableCoherence),
+          coherenceDelta: round(Math.abs(fullCoherence - portableCoherence)),
           styleSimilarity: round(style.similarity),
           styleMaxDelta: round(style.maxDelta),
           composerDiversityFull: round(fullComposerDiversity),

@@ -29,7 +29,7 @@ import {
   buildLiteSimilarityExport,
   buildSimilarityExport,
   buildTinySimilarityExport,
-  SIMILARITY_VECTOR_WEIGHTS,
+  CLASSIFICATION_VECTOR_NAMES,
 } from "../../packages/sidflow-common/src/index.js";
 
 const arg = (flag: string): string | undefined => {
@@ -50,7 +50,7 @@ const NEIGHBORS = Number.parseInt(arg("--neighbors") ?? "25", 10);
  */
 function vectorFor(index: number): number[] {
   const angle = (index / TRACK_COUNT) * Math.PI * 2;
-  return Array.from({ length: SIMILARITY_VECTOR_WEIGHTS.length }, (_unused, dimension) => (
+  return Array.from({ length: CLASSIFICATION_VECTOR_NAMES.length }, (_unused, dimension) => (
     Math.sin(angle * (1 + (dimension % 5))) * (1 + (dimension % 3))
     + (0.01 * ((index * (dimension + 7)) % 17))
   ));

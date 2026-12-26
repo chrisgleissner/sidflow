@@ -1,21 +1,4 @@
-/**
- * Tests for the similarity vector the product stores and serves stations from.
- *
- * These pin the things that would silently degrade station quality if changed
- * without measurement:
- *
- *   - the dimension COUNT and ORDER, because `PERCEPTUAL_VECTOR_WEIGHTS` indexes
- *     by position and the stored vectors in every published export are positional;
- *   - that the 24-dimension perceptual vector is a strict prefix, so it remains
- *     usable unchanged as the measurement baseline;
- *   - that the appended tonal dimensions are exactly the eleven selected by
- *     measurement, and that the optimisation harness reads the same list.
- *
- * The last one matters most. The eleven were chosen because all 31 tonal features
- * concatenated made retrieval WORSE than none at all, and the eleven made it
- * substantially better. If this list and the harness's list ever diverge, every
- * number in doc/station-quality.md silently stops describing the shipped system.
- */
+/** Pin the order and values of the stored classification vector. */
 
 import { describe, expect, test } from "bun:test";
 
@@ -26,7 +9,7 @@ import {
   SIMILARITY_VECTOR_DIMENSIONS,
   buildSimilarityVector,
 } from "../src/similarity-vector.js";
-import { SIMILARITY_VECTOR_DIMENSIONS as SERVING_VECTOR_DIMENSIONS } from "@sidflow/common";
+import { CLASSIFICATION_VECTOR_NAMES } from "@sidflow/common";
 import {
   DeterministicRatingModelBuilder,
   buildPerceptualVector,
@@ -89,12 +72,8 @@ describe("buildSimilarityVector", () => {
     expect(SIMILARITY_VECTOR_DIMENSIONS).toBe(24 + SIMILARITY_APPENDED_DIMENSIONS.length);
   });
 
-  test("the serving weights table covers exactly this width", () => {
-    // A drift guard across package boundaries. The weights are indexed by position
-    // and looked up by vector width, so if the classifier grows a dimension without
-    // the table being refitted, every station silently reverts to unweighted cosine
-    // -- which measured 42.7 percentage points worse on held-out retrieval.
-    expect(SERVING_VECTOR_DIMENSIONS).toBe(SIMILARITY_VECTOR_DIMENSIONS);
+  test("uses the shared classification layout", () => {
+    expect(CLASSIFICATION_VECTOR_NAMES).toHaveLength(SIMILARITY_VECTOR_DIMENSIONS);
   });
 
   test("keeps the 24-dimension perceptual vector as a strict prefix", () => {

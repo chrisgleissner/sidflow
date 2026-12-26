@@ -1615,7 +1615,7 @@ export async function buildAudioCache(
   return { rendered, skipped, metrics };
 }
 
-const RATING_DIMENSIONS: Array<keyof TagRatings> = ["e", "m", "c"];
+const RATING_DIMENSIONS = ["e", "m", "c"] as const;
 
 export interface SidMetadata {
   title?: string;

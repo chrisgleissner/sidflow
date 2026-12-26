@@ -8,11 +8,10 @@ import process from "node:process";
 import {
   loadConfig,
   cosineSimilarity,
+  readEmbeddedManifest,
+  readVectorWeights,
   type SidflowConfig,
 } from "../packages/sidflow-common/src/index.js";
-import {
-  inspectExportDatabase,
-} from "../packages/sidflow-play/src/station/index.js";
 
 type RatingTriple = {
   e: number;
@@ -30,6 +29,8 @@ type ResolvedPersonaDefinition = PersonaDefinition & {
   triple: RatingTriple;
   candidateCount: number;
 };
+
+type CompareVectors = (left: number[], right: number[]) => number;
 
 type TrackRecord = {
   trackId: string;
@@ -235,7 +236,7 @@ function averageVector(vectors: number[][]): number[] {
   return sums.map((value) => value / magnitude);
 }
 
-function loadTracks(dbPath: string): TrackRecord[] {
+function loadTracks(dbPath: string): { tracks: TrackRecord[]; vectorWeights: readonly number[] | null } {
   const database = new Database(dbPath, { readonly: true, strict: true });
   try {
     const rows = database
@@ -254,7 +255,7 @@ function loadTracks(dbPath: string): TrackRecord[] {
         vector_json: string;
       }>;
 
-    return rows.map((row) => ({
+    const tracks = rows.map((row) => ({
       trackId: row.track_id,
       sidPath: row.sid_path,
       songIndex: row.song_index,
@@ -263,6 +264,8 @@ function loadTracks(dbPath: string): TrackRecord[] {
       c: row.c,
       vector: JSON.parse(row.vector_json) as number[],
     }));
+    const vectorWeights = readVectorWeights(readEmbeddedManifest(database), tracks[0]?.vector.length);
+    return { tracks, vectorWeights };
   } finally {
     database.close();
   }
@@ -273,6 +276,7 @@ function chooseSeedsForPersona(
   tracks: TrackRecord[],
   usedTrackIds: Set<string>,
   existingCentroids: number[][],
+  compareVectors: CompareVectors,
 ): TrackRecord[] {
   const candidates = tracks.filter((track) => triplesMatch(track, persona.triple) && !usedTrackIds.has(track.trackId));
   if (candidates.length < 10) {
@@ -282,7 +286,7 @@ function chooseSeedsForPersona(
   }
 
   const distanceSafeCandidates = candidates.filter((track) => (
-    existingCentroids.every((centroid) => cosineSimilarity(track.vector, centroid) <= 0.82)
+    existingCentroids.every((centroid) => compareVectors(track.vector, centroid) <= 0.82)
   ));
   const source = distanceSafeCandidates.length >= 10 ? distanceSafeCandidates : candidates;
 
@@ -291,7 +295,7 @@ function chooseSeedsForPersona(
 
   for (const anchor of source.slice(0, 200)) {
     const ranked = source
-      .map((track) => ({ track, similarity: cosineSimilarity(anchor.vector, track.vector) }))
+      .map((track) => ({ track, similarity: compareVectors(anchor.vector, track.vector) }))
       .sort((left, right) => right.similarity - left.similarity);
     const seeds = ranked.slice(0, 10).map((entry) => entry.track);
     if (seeds.length < 10) {
@@ -316,6 +320,7 @@ function buildPersonaStations(
   personas: ResolvedPersonaDefinition[],
   centroids: Map<string, number[]>,
   stationSize: number,
+  compareVectors: CompareVectors,
 ): Map<string, TrackRecord[]> {
   const rankedCandidates = new Map<string, Array<{ track: TrackRecord; ownSimilarity: number; margin: number }>>();
 
@@ -328,7 +333,7 @@ function buildPersonaStations(
         }
         return {
           personaId: candidatePersona.id,
-          similarity: cosineSimilarity(track.vector, centroid),
+          similarity: compareVectors(track.vector, centroid),
         };
       }).sort((left, right) => {
         if (right.similarity !== left.similarity) {
@@ -406,6 +411,7 @@ function summarizePersonaRun(
   queue: TrackRecord[],
   centroids: Map<string, number[]>,
   trackById: Map<string, TrackRecord>,
+  compareVectors: CompareVectors,
 ): PersonaRunSummary {
   const ownCentroid = centroids.get(persona.id);
   if (!ownCentroid) {
@@ -423,11 +429,11 @@ function summarizePersonaRun(
       throw new Error(`Missing vector for station track ${trackId}`);
     }
 
-    const ownSimilarity = cosineSimilarity(record.vector, ownCentroid);
+    const ownSimilarity = compareVectors(record.vector, ownCentroid);
     const nearestOtherSimilarity = Math.max(
       ...[...centroids.entries()]
         .filter(([id]) => id !== persona.id)
-        .map(([, centroid]) => cosineSimilarity(record.vector, centroid)),
+        .map(([, centroid]) => compareVectors(record.vector, centroid)),
     );
     const margin = ownSimilarity - nearestOtherSimilarity;
     margins.push(margin);
@@ -438,7 +444,7 @@ function summarizePersonaRun(
 
   const meanOwnSimilarity = stationTrackIds.reduce((total, trackId) => {
     const record = trackById.get(trackId)!;
-    return total + cosineSimilarity(record.vector, ownCentroid);
+    return total + compareVectors(record.vector, ownCentroid);
   }, 0) / Math.max(1, stationTrackIds.length);
 
   const meanNearestOtherSimilarity = stationTrackIds.reduce((total, trackId) => {
@@ -446,7 +452,7 @@ function summarizePersonaRun(
     const nearestOther = Math.max(
       ...[...centroids.entries()]
         .filter(([id]) => id !== persona.id)
-        .map(([, centroid]) => cosineSimilarity(record.vector, centroid)),
+        .map(([, centroid]) => compareVectors(record.vector, centroid)),
     );
     return total + nearestOther;
   }, 0) / Math.max(1, stationTrackIds.length);
@@ -521,13 +527,12 @@ async function main(): Promise<void> {
   const config = await loadConfig(args.configPath);
   const dbPath = path.resolve(args.dbPath ?? "data/exports/sidcorr-hvsc-full-sidcorr-1.sqlite");
   const hvscPath = path.resolve(args.hvscPath ?? config.sidPath);
-  const exportInfo = inspectExportDatabase(dbPath);
-
-  if (!exportInfo.hasVectorData) {
+  const { tracks, vectorWeights } = loadTracks(dbPath);
+  if (tracks.length === 0) {
     throw new Error(`${dbPath} does not contain vector_json data`);
   }
 
-  const tracks = loadTracks(dbPath);
+  const compareVectors: CompareVectors = (left, right) => cosineSimilarity(left, right, vectorWeights);
   const personas = resolvePersonas(tracks);
   const trackById = new Map(tracks.map((track) => [track.trackId, track]));
   const usedTrackIds = new Set<string>();
@@ -536,7 +541,7 @@ async function main(): Promise<void> {
   const summaries: PersonaRunSummary[] = [];
 
   for (const persona of personas) {
-    const seeds = chooseSeedsForPersona(persona, tracks, usedTrackIds, [...personaCentroids.values()]);
+    const seeds = chooseSeedsForPersona(persona, tracks, usedTrackIds, [...personaCentroids.values()], compareVectors);
     for (const seed of seeds) {
       usedTrackIds.add(seed.trackId);
     }
@@ -546,7 +551,7 @@ async function main(): Promise<void> {
     personaSeeds.set(persona.id, seeds);
   }
 
-  const personaStations = buildPersonaStations(tracks, personas, personaCentroids, args.stationSize);
+  const personaStations = buildPersonaStations(tracks, personas, personaCentroids, args.stationSize, compareVectors);
   for (const persona of personas) {
     const seeds = personaSeeds.get(persona.id);
     const queue = personaStations.get(persona.id);
@@ -554,7 +559,7 @@ async function main(): Promise<void> {
       throw new Error(`Missing persona artifacts for ${persona.id}`);
     }
 
-    const summary = summarizePersonaRun(persona, seeds, queue, personaCentroids, trackById);
+    const summary = summarizePersonaRun(persona, seeds, queue, personaCentroids, trackById, compareVectors);
     summaries.push(summary);
   }
 

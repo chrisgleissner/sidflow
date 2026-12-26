@@ -1,21 +1,5 @@
 #!/usr/bin/env bun
-/**
- * Do the learned weights transfer to tracks they were never fitted on?
- *
- * The campaign in doc/station-quality.md fitted a diagonal weight vector by coordinate
- * ascent on an 11,284-track development corpus, and every headline number was measured
- * on a held-out split of THAT corpus. Held out within a corpus is not the same as held
- * out from it: the rank normalisation, the rating quantiles and the weights were all
- * fitted against one collection's feature distribution, so the reported gain could in
- * principle be partly a fit to that distribution.
- *
- * This measures the shipped configuration on a DIFFERENT slice of HVSC with every track
- * that appears in the development corpus removed, so nothing here was seen during
- * fitting in any capacity.
- *
- *   bun run scripts/station-quality/verify-transfer.ts \
- *     --features <corpus.jsonl> --exclude <dev-corpus.jsonl>
- */
+/** Evaluate retrieval on a corpus with an optional set of tracks excluded. */
 
 import { existsSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -24,8 +8,7 @@ import { groupOf, ratingSpread, type Track } from "./metrics.js";
 import { cosineDistance, distanceMatrix, makeRanker, ndcgAtK, pairedBootstrap, splitByGroup } from "./harness.js";
 import { applyWeights, rankUniform, weighted } from "./techniques.js";
 import { buildModel, loadFeatureRecords } from "./load-features.js";
-import { SHIPPED_DIMENSION_NAMES, makeSpec } from "./vector-specs.js";
-import { SIMILARITY_APPENDED_DIMENSIONS } from "../../packages/sidflow-classify/src/similarity-vector.js";
+import { PUBLISHED_SPEC, SHIPPED_DIMENSION_NAMES, makeSpec, type VectorSpec } from "./vector-specs.js";
 import {
   buildRatingQuantiles,
   calibratedRatingFromRaw,
@@ -80,8 +63,7 @@ const ratings = raws.map((raw) => ({
   c: quantiles ? calibratedRatingFromRaw(raw.c, quantiles.c) : 3,
 }));
 
-function tracksFor(dimensionNames: readonly string[], appended: readonly string[]): Track[] {
-  const spec = makeSpec("s", "", dimensionNames, appended);
+function tracksFor(spec: VectorSpec): Track[] {
   return records.map((record, index) => ({
     trackId: record.trackId,
     sidPath: record.sidPath,
@@ -138,8 +120,8 @@ function evaluate(name: string, tracks: Track[], mode: "legacy" | "weighted-raw"
 
 process.stdout.write("=== retrieval on tracks never used for fitting ===\n");
 const legacy = evaluate("published today: 4-dim ratings vector", legacyTracks(), "legacy");
-const baseline = evaluate("previous best: 24-dim raw + weighted", tracksFor(SHIPPED_DIMENSION_NAMES, []), "weighted-raw");
-const shipped = evaluate("shipped: 58-dim rank-uniform + learned", tracksFor(SHIPPED_DIMENSION_NAMES, SIMILARITY_APPENDED_DIMENSIONS), "shipped");
+const baseline = evaluate("previous best: 24-dim raw + weighted", tracksFor(makeSpec("perceptual", "", SHIPPED_DIMENSION_NAMES, [])), "weighted-raw");
+const shipped = evaluate("published: rank-uniform, equal weights", tracksFor(PUBLISHED_SPEC), "shipped");
 
 process.stdout.write("\n=== relative, paired bootstrap over shared seeds ===\n");
 for (const reference of [legacy, baseline]) {
@@ -154,7 +136,7 @@ for (const reference of [legacy, baseline]) {
 }
 
 process.stdout.write("\n=== category-station inputs ===\n");
-const spread = ratingSpread(tracksFor(SHIPPED_DIMENSION_NAMES, SIMILARITY_APPENDED_DIMENSIONS));
+const spread = ratingSpread(tracksFor(PUBLISHED_SPEC));
 process.stdout.write(`  ${JSON.stringify(spread)}\n`);
 
 writeFileSync(

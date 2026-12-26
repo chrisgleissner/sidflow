@@ -2,23 +2,8 @@
  * Prove that a third party can reproduce the full export's neighbours from the lite
  * bundle and its manifest alone.
  *
- * ## Why this exists
- *
- * The full export's neighbours are ranked by WEIGHTED cosine: a 58-entry learned weight
- * table, fitted by coordinate ascent on nDCG@10, with weights spanning 0.328 to 2.109 --
- * a 6.4x spread. Until 0.8.0 that table lived only in TypeScript source. It was not in
- * the bundle, not in any manifest, and not mentioned in any of the three published
- * specifications.
- *
- * So a consumer who implemented the published lite spec exactly, and had every reason to
- * believe they were correct, computed a plain cosine and agreed with the authoritative
- * neighbours on roughly half their results. Measured over 3,000 seeds: R@1 = 0.478 and
- * 40% station overlap, against 0.983 and 98% with the weights applied. The lite bundle
- * was never lossy -- the specification was.
- *
- * This script is the regression test for that. It deliberately does NOT import SIDFlow's
- * decoder or its weight constant. It parses the bundle from the format description and
- * takes the metric from `vector_weights` in the manifest, exactly as a third party would,
+ * This script parses the bundle independently and reads the metric and weights
+ * from the lite manifest,
  * so if either the format drifts from its spec or the weights stop being published, this
  * fails.
  *
@@ -254,7 +239,6 @@ async function main(argv: string[]): Promise<number> {
   process.stdout.write(`manifest ${path.basename(manifestPath)}\n`);
   process.stdout.write(`full     ${path.basename(fullPath)}\n\n`);
 
-  // The whole point: the metric comes from the manifest, not from SIDFlow's source.
   const metric = manifest.similarity_metric ?? "cosine";
   let weights: number[] | null = null;
   if (metric === "weighted-cosine") {
@@ -267,7 +251,13 @@ async function main(argv: string[]): Promise<number> {
         + `for ${manifest.vector_dimensions} dimensions`,
       );
     }
+    if (manifest.vector_weights.some((weight) => !Number.isFinite(weight) || weight < 0)
+      || !manifest.vector_weights.some((weight) => weight > 0)) {
+      fail("manifest declares invalid vector_weights");
+    }
     weights = manifest.vector_weights;
+  } else if (metric !== "cosine") {
+    fail(`unsupported similarity metric: ${metric}`);
   }
   process.stdout.write(`metric   ${metric}`);
   process.stdout.write(weights ? ` with ${weights.length} published weights\n\n` : " (unweighted)\n\n");

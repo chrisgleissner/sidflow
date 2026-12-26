@@ -46,7 +46,7 @@ import {
   recommendFromFavorites,
   recommendFromSeedTrack,
   STYLE_CONFLICT_PAIRS,
-  SIMILARITY_VECTOR_WEIGHTS,
+  readVectorWeights,
 } from "../packages/sidflow-common/src/index.js";
 import { Database } from "bun:sqlite";
 
@@ -107,13 +107,6 @@ check(
   manifest.vector_dimensions > 4,
   `${manifest.vector_dimensions} dimensions`,
 );
-if (isRelease) {
-  check(
-    "vector width is the shipping 58, not the legacy 4",
-    manifest.vector_dimensions === 58,
-    `${manifest.vector_dimensions} dimensions`,
-  );
-}
 check("records the SID emulation", typeof manifest.sid_engine === "string", String(manifest.sid_engine));
 check("records the normalisation", manifest.vector_normalisation === "rank-uniform", String(manifest.vector_normalisation));
 if (isRelease) {
@@ -127,20 +120,9 @@ if (isRelease) {
   check("records an HVSC release field at all", typeof manifest.hvsc_version === "string", String(manifest.hvsc_version));
 }
 
-// F2 -- the metric was unpublishable until 0.8.0, and a consumer computing plain cosine
-// against a weighted export agrees with the authoritative neighbours on half its results.
+const vectorWeights = readVectorWeights(manifest);
 check("names the similarity metric", manifest.similarity_metric === "weighted-cosine", String(manifest.similarity_metric));
-check(
-  "publishes one weight per dimension",
-  Array.isArray(manifest.vector_weights) && manifest.vector_weights.length === manifest.vector_dimensions,
-  `${manifest.vector_weights?.length ?? 0} weights for ${manifest.vector_dimensions} dimensions`,
-);
-if (isRelease) {
-  check(
-    "the published weights are the ones the code applies",
-    JSON.stringify(manifest.vector_weights) === JSON.stringify([...SIMILARITY_VECTOR_WEIGHTS]),
-  );
-}
+check("publishes valid vector weights", vectorWeights !== null);
 
 // F1 -- the declared digest never matched the published file, in any release, because the
 // exporter hashed the database and then wrote that hash into it.
@@ -218,6 +200,10 @@ check(`favourites yield ${stationSize} recommendations`, fromFavorites.length ==
 // ---- lite ----
 process.stdout.write("\n=== lite profile ===\n");
 const lite = await openLiteSimilarityDataset(litePath);
+check(
+  "lite declares the full export's vector weights",
+  JSON.stringify(lite.info.vectorWeights) === JSON.stringify(vectorWeights),
+);
 check("reports the whole corpus", lite.info.trackCount === manifest.track_count, String(lite.info.trackCount));
 const liteRecommendations = lite.recommendFromFavorites({ favoriteTrackIds: [seedTrackId], limit: stationSize });
 check(`builds a ${stationSize}-track station`, liteRecommendations.length === stationSize, `${liteRecommendations.length} returned`);
@@ -586,10 +572,8 @@ process.stdout.write("\n=== tiny profile neighbour graph ===\n");
         `${vectorRows.length} vectors for ${trackCount} tracks`,
       );
     } else {
-      // Safe to use the code's constant rather than the manifest's `vector_weights`: an earlier
-      // check in this script asserts the two are identical, and fails the gate if they are not.
-      const dimensions = SIMILARITY_VECTOR_WEIGHTS.length;
-      const scale = SIMILARITY_VECTOR_WEIGHTS.map((weight) => Math.sqrt(weight));
+      const dimensions = manifest.vector_dimensions;
+      const scale = Array.from({ length: dimensions }, (_, index) => Math.sqrt(vectorWeights?.[index] ?? 1));
       const packed = new Float64Array(trackCount * dimensions);
       for (let ordinal = 0; ordinal < trackCount; ordinal += 1) {
         const parsed = JSON.parse(vectorRows[ordinal]!.vector_json) as number[];

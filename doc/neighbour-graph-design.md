@@ -298,10 +298,10 @@ at corpus scale — each configuration is a few minutes of construction plus the
 curve had already flattened where it mattered. If someone wants to push further, that is the next
 point to try, and `sweep-selection.ts --alphas` is how.
 
-### Reserving slots for the nearest neighbours, and why the guardrail forced it
+### Reserving slots for the nearest neighbours
 
-Diversifying every slot produced a graph that failed the release's retrieval guardrail, and the
-failure is worth stating because it is the clearest statement of what three slots can and cannot do.
+The graph reserves two slots per track for the nearest neighbours. See the
+[release checks](station-quality.md#release-checks) for checks on the published data.
 
 Measured against the withdrawn 0.8.2 as the stated baseline, over 8,000 sampled seeds, with every
 slot diversified at alpha 1.5:
@@ -316,11 +316,7 @@ close match — 0.9694 mean similarity against 0.8.2's 0.9583, because 0.8.2 spe
 traversal successor. Composer lift is unweighted precision over all three slots, so it punishes slot
 2 being a long edge at 0.9215 mean similarity, which rarely shares a composer.
 
-A 21% drop in composer lift is a graph that streams further through worse matches, which the release
-explicitly refuses at more than 5%. So slots are **reserved for the seed's nearest neighbours** and
-only the remainder is diversified — the same move HNSW makes with `keepPrunedConnections`. The
-reserved edges are protected from the reachability repair and the hub trim as well, since either
-would otherwise quietly undo the reservation.
+Reachability repair and hub trimming protect the reserved edges.
 
 Swept at alpha 1.5 with the 64x in-degree bound, over 8,000 seeds for quality and 1,000 for routing:
 
@@ -330,9 +326,7 @@ Swept at alpha 1.5 with the 64x in-degree bound, over 8,000 seeds for quality an
 | 1 | 64.962 | **-14.37%** | 0.1382 | +21.98% | 0.60% | 0 | 100.000% | 3,351 |
 | **2** | **74.770** | **-1.44%** | **0.1507** | **+33.01%** | 0.80% | 2 (0.002%) | 99.995% | 2,364 |
 
-Two reserved slots is the shipped value. It is the smallest reservation that clears the guardrail, and
-it clears it comfortably while improving nDCG@10 by a third. The cost is stated rather than hidden:
-greedy routing recall falls from 1.00% to 0.80% and the fixed-seed station median from 6,332 to 2,364.
+Greedy routing recall falls from 1.00% to 0.80% and the fixed-seed station median from 6,332 to 2,364.
 Both are acceptable because station length comes from the client's drifting query — which saturates
 the measurement cap on any of these graphs — and retrieval quality has no other source.
 
@@ -561,9 +555,7 @@ Four reasons follow from that table, and any one of them would be enough:
 
 1. **Mutual proximity — the correction the plan proposed — makes retrieval worse on this corpus**, on
    both metrics. It is not a close call at nDCG@10.
-2. **Local scaling's gain is smaller than the noise this release is willing to ignore.** +1.1% is a
-   fifth of the 5% relative regression the guardrail tolerates elsewhere. Buying it would change the
-   rank-1 answer for **27%** of seeds and reorder **99.96%** of rows.
+2. **Local scaling changes the first neighbour for 27% of seeds.** It reorders 99.96% of rows.
 3. **Neither correction can touch the headline hubness figures.** In-degree max 217 and the 456
    tracks with no incoming edge are properties of which tracks appear in *someone's* row.
    Re-ranking changes order, never membership, so it leaves both exactly where they were. Fixing

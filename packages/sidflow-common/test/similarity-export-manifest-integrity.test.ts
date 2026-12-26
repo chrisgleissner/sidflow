@@ -25,7 +25,12 @@ import {
   readSimilarityExportManifest,
   readSimilarityExportManifestFromDatabase,
   rewriteSimilarityExportManifest,
-  SIMILARITY_VECTOR_WEIGHTS,
+  openSqliteSimilarityDataset,
+  buildLiteSimilarityExport,
+  openLiteSimilarityDataset,
+  projectPublishedSimilarityVector,
+  CLASSIFICATION_VECTOR_NAMES,
+  PUBLISHED_SIMILARITY_VECTOR_NAMES,
 } from "../src/index.js";
 
 async function sha256OfFile(filePath: string): Promise<string> {
@@ -216,16 +221,16 @@ describe("similarity export manifest integrity", () => {
     expect(result.manifest.vector_weights).toBeUndefined();
   });
 
-  test("a weighted-width export publishes one weight per dimension", async () => {
+  test("projects stored classification vectors and publishes equal weights", async () => {
     const wideRecords = Array.from({ length: 6 }, (_, index) => ({
       sid_path: `W${index}.sid`,
       song_index: 1,
       ratings: { e: (index % 5) + 1, m: ((index + 2) % 5) + 1, c: ((index + 4) % 5) + 1, p: 3 },
       vector: Array.from(
-        { length: SIMILARITY_VECTOR_WEIGHTS.length },
+        { length: 58 },
         (_unused, dimension) => Math.sin((index + 1) * (dimension + 1)),
       ),
-      features: { bpm: 100 + index },
+      features: { bpm: 100 + index, sidWritesPerFrame: 0.75 },
       classified_at: `2026-07-27T11:0${index}:00.000Z`,
       source: "auto",
       render_engine: "wasm",
@@ -245,10 +250,62 @@ describe("similarity export manifest integrity", () => {
       neighbors: 3,
     });
 
-    expect(result.manifest.vector_dimensions).toBe(SIMILARITY_VECTOR_WEIGHTS.length);
+    expect(result.manifest.vector_dimensions).toBe(38);
     expect(result.manifest.similarity_metric).toBe("weighted-cosine");
     expect(result.manifest.vector_weights).toHaveLength(result.manifest.vector_dimensions);
-    expect(result.manifest.vector_weights).toEqual([...SIMILARITY_VECTOR_WEIGHTS]);
+    expect(result.manifest.vector_weights).toEqual(new Array(38).fill(1));
+    const db = new Database(outputPath, { readonly: true });
+    try {
+      const row = db.query("SELECT vector_json, features_json FROM tracks LIMIT 1").get() as {
+        vector_json: string; features_json: string;
+      };
+      expect(JSON.parse(row.vector_json)).toHaveLength(38);
+      expect(JSON.parse(row.features_json).sidWritesPerFrame).toBe(0.75);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("published dimensions keep the musical names in stored order", () => {
+    const names = CLASSIFICATION_VECTOR_NAMES;
+    const expected = [...names.slice(0, 12), ...names.slice(13, 35), ...names.slice(45, 49)];
+    expect(PUBLISHED_SIMILARITY_VECTOR_NAMES).toEqual(expected);
+    expect(expected.slice(-4)).toEqual([
+      "sidVoiceCount3Ratio", "sidVoiceCountVariation", "sidVoiceCount1Ratio", "sidVoiceCount2Ratio",
+    ]);
+    expect(projectPublishedSimilarityVector([...names])).toEqual(expected);
+  });
+
+  test("SQLite and lite readers use the weights of a 58-dimension export", async () => {
+    await buildSimilarityExport({ classifiedPath, feedbackPath, outputPath, manifestPath });
+    const db = new Database(outputPath);
+    const ids = db.query("SELECT track_id FROM tracks ORDER BY track_id LIMIT 3").values().flat() as string[];
+    const [seed, first, second] = ids as [string, string, string];
+    const weights = [4, ...new Array(57).fill(1)];
+    const vectors = [[1, 1], [1, 0], [0, 1]];
+    try {
+      db.exec("DELETE FROM neighbors");
+      const update = db.query("UPDATE tracks SET vector_json = ? WHERE track_id = ?");
+      ids.forEach((id, index) => update.run(JSON.stringify([...vectors[index]!, ...new Array(56).fill(0)]), id));
+      db.query("DELETE FROM tracks WHERE track_id NOT IN (?, ?, ?)").run(seed, first, second);
+      const manifest = readSimilarityExportManifestFromDatabase(outputPath);
+      db.query("UPDATE meta SET value = ? WHERE key = 'manifest_json'").run(JSON.stringify({
+        ...manifest, vector_dimensions: 58, similarity_metric: "weighted-cosine", vector_weights: weights,
+      }));
+    } finally {
+      db.close();
+    }
+
+    const lite = await buildLiteSimilarityExport({
+      sourceSqlitePath: outputPath, outputPath: path.join(tempRoot, "legacy.sidcorr"),
+    });
+    expect(lite.manifest.vector_weights).toEqual(weights);
+    for (const dataset of [openSqliteSimilarityDataset(outputPath), await openLiteSimilarityDataset(lite.outputPath)]) {
+      expect(dataset.getTrackVectors([seed]).get(seed)).toHaveLength(58);
+      const neighbors = dataset.getNeighbors(seed, 2);
+      expect(neighbors.map((entry) => entry.track_id)).toEqual([first, second]);
+      expect(neighbors[0]!.score).toBeCloseTo(2 / Math.sqrt(5), 5);
+    }
   });
 
   test("hvsc_version is recorded, and is 'unknown' rather than a guess", async () => {
