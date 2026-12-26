@@ -11,7 +11,9 @@
  *
  *   bun scripts/extend-corpus.ts plan --from <C64Music> --to <C64Music> --out <dir>
  *   bun scripts/extend-corpus.ts merge --base <features.jsonl.gz> --plan <dir>/plan.json \
- *     --added <features_*.jsonl> --sid-engine sidlite --render-engine wasm --out <dir>
+ *     --added <features_*.jsonl> --sid-engine sidlite --render-engine wasm --out <dir> [--skip <sid path>]...
+ *
+ * A file without features ends the merge. --skip leaves out one that no player can play.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -120,7 +122,7 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       from: { type: "string" }, to: { type: "string" }, out: { type: "string" }, base: { type: "string" },
-      plan: { type: "string" }, added: { type: "string", multiple: true },
+      plan: { type: "string" }, skip: { type: "string", multiple: true }, added: { type: "string", multiple: true },
       "sid-engine": { type: "string" }, "render-engine": { type: "string", default: "wasm" },
     },
   });
@@ -149,6 +151,10 @@ async function main(): Promise<void> {
     const plan: CorpusPlan = values.plan
       ? JSON.parse(await readFile(values.plan, "utf8"))
       : { analyse: [], moved: {}, kept: [...new Set(base.map((row) => row.sid_path))] };
+    for (const file of values.skip ?? []) {
+      if (!plan.analyse.includes(file)) throw new Error(`--skip ${file} is not a file to analyse`);
+      plan.analyse.splice(plan.analyse.indexOf(file), 1);
+    }
     const rows = mergeFeatures(base, added, plan);
     const now = new Date().toISOString();
     const records = classifyRows(rows, { sid: need("sid-engine"), render: need("render-engine") }, now);
