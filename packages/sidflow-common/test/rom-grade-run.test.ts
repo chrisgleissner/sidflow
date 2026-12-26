@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { importClosure, frozenOptions } from "../../../scripts/rom-grade/methodology-id.js";
 import { jobKey, repairTail, runPool, terminateChildren, type PoolRecord } from "../../../scripts/rom-grade/pool.js";
-import { finalize } from "../../../scripts/rom-grade/finalize.js";
+import { parseGradingResults } from "../../../scripts/rom-dependency-list/grading.js";
+import { finalize, type FinalizeOptions } from "../../../scripts/rom-grade/finalize.js";
 import type { Scope } from "../../../scripts/rom-grade/full-scope.js";
 import { spawn } from "node:child_process";
 import { Accumulator, anomalies, bucketOf, totalsOf } from "../../../scripts/rom-grade/summary.js";
@@ -186,6 +187,7 @@ describe("finalize", () => {
   const identity = { id: "d".repeat(64), binaries: { residfp: "r", sidlite: "s" } };
   const sha = (i: number): string => (i + 1).toString(16).padStart(64, "0");
   const scope: Scope = {
+    release: 86,
     jobs: [{ path: "/h/a.sid", song: 1, seconds: 40, sha256: sha(0), md5: "a".repeat(32), kind: "PSID" }, { path: "/h/a.sid", song: 2, seconds: 25, sha256: sha(0), md5: "a".repeat(32), kind: "PSID" },
       { path: "/h/b.sid", song: 1, seconds: 300, sha256: sha(1), md5: "b".repeat(32), kind: "RSID" }],
     files: 2, subtunes: 3, corpusId: "c".repeat(64), songlengthsSha256: "5".repeat(64),
@@ -205,7 +207,7 @@ describe("finalize", () => {
     return out;
   }
   const all = (): PoolRecord[] => scope.jobs.map(j => record(j));
-  const run = (out: string, options = { allowPartial: false, declareScope: false }) => finalize(out, options, { identity, scope });
+  const run = (out: string, options: FinalizeOptions = { allowPartial: false, declareScope: false }) => finalize(out, options, { identity, scope });
   it("writes the results for a complete, consistent checkpoint", async () => {
     const out = setup(all());
     const result = await run(out);
@@ -213,6 +215,27 @@ describe("finalize", () => {
     const lines = readFileSync(result.resultsFile, "utf8").trim().split("\n").map(l => JSON.parse(l) as Record<string, unknown>);
     expect(lines[0]).toMatchObject({ record: "header", methodologyId: identity.id, songlengthsSha256: scope.songlengthsSha256, subtunes: 3 });
     expect(lines.slice(1).map(l => [l.md5, l.song])).toEqual([["a".repeat(32), 1], ["a".repeat(32), 2], ["b".repeat(32), 1]]);
+  });
+  it("carries over the grades of unchanged files and takes compared ones, with their source", async () => {
+    const grades = { sidliteNone: 7, sidliteKernalBasic: 255, residfpNone: 7, residfpKernalBasic: 255 };
+    const earlier = "e".repeat(64), direct = "f".repeat(64);
+    const out = setup([record(scope.jobs[0]!)]);
+    const results = path.join(out, "earlier.jsonl"), compared = path.join(out, "compared.jsonl");
+    // The first row was graded again in this run, and the last file is not in the scope.
+    writeFileSync(results, [{ record: "header", schema: "sidflow-rom-grading-results-1", hvscRelease: 85, methodologyId: earlier },
+      ...[["a", 1], ["a", 2], ["9", 1]].map(([md5, song]) => ({ record: "grade", md5: String(md5).repeat(32), song, grades }))].map(l => JSON.stringify(l)).join("\n"));
+    writeFileSync(compared, JSON.stringify({ record: "grade", md5: "b".repeat(32), song: 1, methodologyId: direct, engine: "engine 1", grades }) + "\n");
+    const result = await run(out, { allowPartial: false, declareScope: false, carryOver: [results], compared });
+    expect(result).toMatchObject({ rows: 3, complete: true });
+    const input = parseGradingResults(readFileSync(result.resultsFile), { allowIncomplete: false });
+    expect(input.header.hvscRelease).toBe(86);
+    expect(input.header.profile).toMatchObject({
+      carriedOver: [{ hvscRelease: 85, methodologyId: earlier, subtunes: 1 }], compared: { methodologyId: direct, engine: "engine 1", subtunes: 1 },
+    });
+    expect(input.rows.get("a".repeat(32))!.get(1)!.sidliteNone).toBe(254);
+    expect(input.rows.get("a".repeat(32))!.get(2)!.sidliteNone).toBe(7);
+    const undeclared = readFileSync(result.resultsFile, "utf8").replace(`"methodologyId":"${earlier}","grades"`, `"methodologyId":"${"1".repeat(64)}","grades"`);
+    expect(() => parseGradingResults(Buffer.from(undeclared), { allowIncomplete: false })).toThrow("methodologyId differs");
   });
   it("refuses another methodology identity", async () => {
     await expect(run(setup(all(), { header: { identity: "e".repeat(64) } }))).rejects.toThrow("methodology");

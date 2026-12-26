@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Grade every HVSC #85 subtune (87,868) for ROM fidelity: both engines (SIDLite, reSIDfp) x ROM sets (none, KERNAL+BASIC),
+# Grade every subtune of a pinned HVSC release for ROM fidelity: both engines (SIDLite, reSIDfp) x ROM sets (none, KERNAL+BASIC),
 # against the same engine with all three authentic ROMs. Methodology: doc/research/hvsc-rom-fidelity-grading.md.
 #
 # From an installed checkout, with the native renderers (workspace/rom-audit-screen-{residfp,sidlite}/render), the ROMs
-# (workspace/roms) and HVSC #85 (workspace/hvsc/C64Music) in place:
+# (workspace/roms) and a pinned HVSC release (workspace/hvsc/C64Music) in place:
 #   bash scripts/rom-grade/run-full.sh
 # Environment:
 #   ROM_GRADE_WORKERS=18             worker processes (one subtune each)

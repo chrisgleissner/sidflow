@@ -6,6 +6,8 @@ import { releaseLengths, RELEASE_DOCUMENTS } from "./inputs.js";
 import { observationHorizon, headerFixesSidModels } from "./methodology.js";
 import { checkSidHeader, sidChipCount } from "../../packages/sidflow-common/src/sid-header-conformance.js";
 import type { BenchmarkCandidate } from "./benchmark-model.js";
+/** Content identity of each HVSC release that can be graded. */
+export const HVSC_CORPORA:Readonly<Record<string,number>>={"4b66fe03e72e18155ee4e14a0a7fd3f2c4de2ed1a467296156d5642e716f132e":85,"9dfa11ddf5b01628e56bf2821e3cb8c914af3494cad741d8200884c48de76297":86};
 export const HVSC85_CORPUS="4b66fe03e72e18155ee4e14a0a7fd3f2c4de2ed1a467296156d5642e716f132e";
 export interface ScreenTune {path:string;sha256:string;md5:string;modelFixed:boolean;jobs:BenchmarkCandidate[]}
 export async function screenInventory(root: string) {
