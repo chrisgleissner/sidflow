@@ -31,7 +31,8 @@ function play(module: Awaited<ReturnType<typeof loadLibsidplayfp>>, file: Uint8A
     context.setSidWriteTraceEnabled(true);
     const writes: number[] = [];
     let audible = false;
-    for (let rendered = 0; rendered < seconds * 96_000;) {
+    // The engine plays up to 0.2 % fewer cycles than the samples stand for, and the trace has to reach beyond the horizon.
+    for (let rendered = 0; rendered < seconds * 97_000 + 96_000;) {
       const chunk = context.render(100_000);
       if (!chunk?.length) throw new Error(`Song ${song}: no samples after ${rendered}`);
       audible ||= chunk.some(sample => Math.abs(sample) > 100);
@@ -48,9 +49,9 @@ function play(module: Awaited<ReturnType<typeof loadLibsidplayfp>>, file: Uint8A
 function grade(tune: InventoryTune, song: number, seconds: number, reference: Trace, variant: Trace): number {
   const clockHz = clockHzOf(tune.clock);
   const measure = (horizonSeconds: number) => computeTraceFeatures(reference, variant, { clockHz, horizonSeconds });
+  // The horizon can end within a player call, so that a variant some cycles later has fewer writes. Horizons that end at other points of a frame do not.
   let features = measure(seconds);
-  // The horizon can end within a player call, so that a variant some cycles later has fewer writes. A horizon one frame earlier ends elsewhere.
-  if (features.rule === "trailing-writes") features = measure(seconds - 0.02);
+  for (const earlier of [0.007, 0.013]) if (features.rule === "trailing-writes") features = measure(seconds - earlier);
   const value = traceGrade(features, toleranceCycles(clockHz));
   if (value === null) throw new Error(`${tune.path}#${song} plays differently without all ROMs: ${features.rule}, drift ${features.maxDriftCycles} cycles`);
   return value;
