@@ -610,7 +610,8 @@ process.stdout.write("\n=== tiny profile neighbour graph ===\n");
         }
       }
 
-      const QUERIES = 400;
+      // About 0.8% of the queries succeed, so a few hundred would leave the verdict to chance.
+      const QUERIES = 4000;
       let hits = 0;
       let totalHops = 0;
       for (let index = 0; index < QUERIES; index += 1) {
