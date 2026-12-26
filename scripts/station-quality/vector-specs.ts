@@ -18,41 +18,15 @@ import {
   type DeterministicRatingModel,
 } from "../../packages/sidflow-classify/src/deterministic-ratings.js";
 import type { FeatureVector } from "../../packages/sidflow-classify/src/index.js";
-import { SIMILARITY_TONAL_DIMENSIONS } from "../../packages/sidflow-classify/src/similarity-vector.js";
+import { buildSimilarityVector, SIMILARITY_TONAL_DIMENSIONS } from "../../packages/sidflow-classify/src/similarity-vector.js";
 
-/**
- * Names for the 24 dimensions buildPerceptualVector emits, in its own order.
- *
- * Kept as a parallel list rather than derived, because the function returns a
- * bare number[]. The names are checked against the array length at load time so
- * this cannot silently drift out of step with the implementation.
- */
-export const SHIPPED_DIMENSION_NAMES = [
-  "tempoFused",
-  "onsetDensityFused",
-  "rhythmicRegularityFused",
-  "syncopationSid",
-  "arpeggioRateSid",
-  "waveTriangleRatio",
-  "waveSawRatio",
-  "wavePulseRatio",
-  "waveNoiseRatio",
-  "pwmActivitySid",
-  "filterCutoffMeanSid",
-  "filterMotionFused",
-  "samplePlaybackRate",
-  "melodicClarityFused",
-  "bassPresenceFused",
-  "accompanimentShareSid",
-  "voiceRoleEntropySid",
-  "adsrPluckRatioSid",
-  "adsrPadRatioSid",
-  "loudnessFused",
-  "dynamicRangeWav",
-  "inharmonicityWav",
-  "mfccResidual1",
-  "mfccResidual2",
-] as const;
+import {
+  PERCEPTUAL_VECTOR_NAMES as SHIPPED_DIMENSION_NAMES,
+  PUBLISHED_SIMILARITY_VECTOR_NAMES,
+  projectPublishedSimilarityVector,
+} from "../../packages/sidflow-common/src/similarity-vector-layout.js";
+
+export { SHIPPED_DIMENSION_NAMES };
 
 /**
  * Tonal features admitted to a vector.
@@ -225,6 +199,13 @@ export function makeSpec(
     },
   };
 }
+
+export const PUBLISHED_SPEC: VectorSpec = {
+  name: "published vector",
+  rationale: "Perceptual, pitch, texture and voice count dimensions",
+  dimensionNames: [...PUBLISHED_SIMILARITY_VECTOR_NAMES],
+  build: (model, features) => projectPublishedSimilarityVector(buildSimilarityVector(model, features)),
+};
 
 export const SHIPPED_SPEC: VectorSpec = makeSpec(
   "shipped 24-dim",

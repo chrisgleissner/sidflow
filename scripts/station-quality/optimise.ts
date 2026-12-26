@@ -5,9 +5,7 @@
  * Reads an exported corpus, tries a series of representation / ranking
  * techniques, selects on VALIDATION, and touches TEST exactly once at the end.
  *
- * Nothing here re-renders or re-classifies anything: every candidate operates on
- * the 24-dimension vectors already in the export, so a full pass is seconds.
- * Corpus generation is the expensive step and is done once, elsewhere.
+ * Each candidate uses the vectors from the export.
  *
  *   bun run scripts/station-quality/optimise.ts --db <export.sqlite> [--json out.json]
  *
@@ -21,6 +19,7 @@
 
 import { existsSync, writeFileSync } from "node:fs";
 import process from "node:process";
+import { readSimilarityExportManifestFromDatabase, readVectorWeights } from "../../packages/sidflow-common/src/index.js";
 
 import { groupOf, ratingSpread, stationQuality, type Track } from "./metrics.js";
 import {
@@ -87,6 +86,7 @@ const maxIndex = process.argv.indexOf("--max-tracks");
 const MAX_TRACKS = maxIndex > 0 ? Number.parseInt(process.argv[maxIndex + 1]!, 10) : 12000;
 
 const loaded = loadTracks(DB);
+const vectorWeights = readVectorWeights(readSimilarityExportManifestFromDatabase(DB), loaded[0]?.vector.length);
 const all = subsampleByGroup(loaded, MAX_TRACKS);
 if (all.length < loaded.length) {
   process.stdout.write(`subsampled ${loaded.length} -> ${all.length} tracks (whole groups; --max-tracks to change)\n`);
@@ -110,7 +110,13 @@ interface Candidate {
 const learned: { weights: number[] | null } = { weights: null };
 
 const CANDIDATES: Candidate[] = [
-  { name: "baseline: raw + weighted cosine", rationale: "what ships today", build: (t) => ({ distances: distanceMatrix(weighted(t), cosineDistance) }) },
+  {
+    name: "baseline: export cosine",
+    rationale: "Use the metric declared in the export",
+    build: (tracks) => ({
+      distances: distanceMatrix(vectorWeights ? weighted(tracks, [...vectorWeights]) : raw(tracks), cosineDistance),
+    }),
+  },
   { name: "raw + euclidean", rationale: "is cosine helping at all?", build: (t) => ({ distances: distanceMatrix(raw(t), euclidean) }) },
   { name: "z-score + euclidean", rationale: "equalise dimension scales", build: (t) => ({ distances: distanceMatrix(zscore(t), euclidean) }) },
   { name: "rank-gaussian + euclidean", rationale: "remove skew, not just scale", build: (t) => ({ distances: distanceMatrix(rankGaussian(t), euclidean) }) },

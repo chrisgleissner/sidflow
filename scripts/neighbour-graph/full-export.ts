@@ -33,7 +33,9 @@ export interface FullExportManifest {
 
 export function readFullExportManifest(manifestPath: string): FullExportManifest {
   const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as FullExportManifest;
-  if (!Array.isArray(parsed.vector_weights) || parsed.vector_weights.length === 0) {
+  if (!Array.isArray(parsed.vector_weights) || parsed.vector_weights.length !== parsed.vector_dimensions
+    || parsed.vector_weights.some((weight) => !Number.isFinite(weight) || weight < 0)
+    || !parsed.vector_weights.some((weight) => weight > 0)) {
     throw new Error(`${manifestPath} carries no vector_weights; the metric cannot be reproduced.`);
   }
   return parsed;

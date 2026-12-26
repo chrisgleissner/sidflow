@@ -22,7 +22,10 @@ import {
   LEGACY_RATINGS_VECTOR_MAX_DIMENSIONS,
   cosineSimilarity,
   weightsForDimensions,
+  readVectorWeights,
+  SIMILARITY_VECTOR_DIMENSIONS,
 } from "./vector-similarity.js";
+import { CLASSIFICATION_VECTOR_NAMES, projectPublishedSimilarityVector } from "./similarity-vector-layout.js";
 import { compareUtf8Bytewise } from "./utf8-byte-order.js";
 import { HVSC_VERSION_UNKNOWN } from "./hvsc-version.js";
 
@@ -89,28 +92,9 @@ export interface SimilarityExportManifest {
    * "hvsc"`, which says nothing.
    */
   hvsc_version?: string;
-  /**
-   * How to compare two vectors from this export: "weighted-cosine" or "cosine".
-   *
-   * Published because the choice is not inferable from the bundle. A consumer that
-   * assumes plain cosine over a weighted export agrees with the authoritative
-   * neighbours on roughly half its results — measured R@1 0.478 against 0.983 — and
-   * has no way to notice, since both answers look like plausible recommendations.
-   */
+  /** Metric for comparing the stored vectors. */
   similarity_metric?: "weighted-cosine" | "cosine";
-  /**
-   * The per-dimension weights the metric applies, one per stored dimension.
-   *
-   * Present only for "weighted-cosine". These were fitted by coordinate ascent on
-   * nDCG@10 and lived solely in TypeScript source until 0.8.0, which made the
-   * published lite specification unimplementable: everything else a third party needs
-   * was in the bundle except the numbers that define what "similar" means.
-   *
-   * Applied to BOTH the dot product and both norms — see `cosineSimilarity` in
-   * vector-similarity.ts. That is equivalent to a plain cosine over vectors whose
-   * components have been scaled by sqrt(weight), and NOT to reweighting the dot
-   * product alone, which produces a different ranking.
-   */
+  /** One weight per dimension when the metric is "weighted-cosine". */
   vector_weights?: readonly number[];
   include_vectors: boolean;
   neighbor_count_per_track: number;
@@ -782,7 +766,10 @@ function resolveTargetVectorDimensions(classifications: ClassificationRecord[], 
     return Math.max(max, stored);
   }, 0);
 
-  return maxStoredDimensions > 4 ? maxStoredDimensions : 4;
+  if (maxStoredDimensions === CLASSIFICATION_VECTOR_NAMES.length) {
+    return SIMILARITY_VECTOR_DIMENSIONS;
+  }
+  return Math.max(maxStoredDimensions, 4);
 }
 
 function resolveClassificationVector(classification: ClassificationRecord, targetDimensions: number): number[] {
@@ -791,6 +778,9 @@ function resolveClassificationVector(classification: ClassificationRecord, targe
   }
 
   const storedVector = sanitizeVector(classification.vector);
+  if (targetDimensions === SIMILARITY_VECTOR_DIMENSIONS && storedVector?.length !== targetDimensions) {
+    return projectPublishedSimilarityVector(resolveClassificationVector(classification, CLASSIFICATION_VECTOR_NAMES.length));
+  }
   if (storedVector && storedVector.length >= targetDimensions) {
     return storedVector.slice(0, targetDimensions);
   }
@@ -982,7 +972,10 @@ function writeEmbeddedManifest(database: Database, manifest: EmbeddedSimilarityE
     .run("manifest_json", JSON.stringify(manifest));
 }
 
-function readEmbeddedManifest(database: Database): EmbeddedSimilarityExportManifest | null {
+export function readEmbeddedManifest(database: Database): EmbeddedSimilarityExportManifest | null {
+  if (!database.query("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get()) {
+    return null;
+  }
   const row = database.query("SELECT value FROM meta WHERE key = ?").get("manifest_json") as
     | { value: string }
     | null;
@@ -992,11 +985,7 @@ function readEmbeddedManifest(database: Database): EmbeddedSimilarityExportManif
   try {
     return JSON.parse(row.value) as EmbeddedSimilarityExportManifest;
   } catch (error) {
-    console.debug(
-      `Embedded manifest_json is not valid JSON and will be rebuilt from the database contents: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    console.debug("Could not parse the embedded similarity manifest:", error);
     return null;
   }
 }
@@ -1089,7 +1078,10 @@ function recomputeEmbeddedManifest(
     ...(stored?.vector_normalisation ? { vector_normalisation: stored.vector_normalisation } : {}),
     ...(stored?.sid_engine ? { sid_engine: stored.sid_engine } : {}),
     hvsc_version: context.hvscVersion ?? stored?.hvsc_version ?? HVSC_VERSION_UNKNOWN,
-    ...describeSimilarityMetric(vectorDimensions),
+    ...(stored?.similarity_metric ? {
+      similarity_metric: stored.similarity_metric,
+      ...(stored.vector_weights ? { vector_weights: stored.vector_weights } : {}),
+    } : describeSimilarityMetric(vectorDimensions)),
     include_vectors: vectorRow !== null,
     neighbor_count_per_track: neighborCountPerTrack,
     track_count: trackCount,
@@ -1769,13 +1761,14 @@ export function recommendFromSeedTrack(
       throw new Error(`Seed track ${options.seedTrackId} missing vector data in similarity export`);
     }
     const seedVector = JSON.parse(seed.vector_json) as number[];
+    const vectorWeights = readVectorWeights(readEmbeddedManifest(database), seedVector.length);
     const candidates = database.query(
       `SELECT ${buildTrackSelectList(columnSupport)} FROM tracks`,
     ).all() as PersistedTrackRow[];
 
     return candidates
       .filter((row) => row.vector_json && !excluded.has(row.track_id))
-      .map((row) => ({ row, score: cosineSimilarity(seedVector, JSON.parse(row.vector_json as string) as number[]) }))
+      .map((row) => ({ row, score: cosineSimilarity(seedVector, JSON.parse(row.vector_json as string) as number[], vectorWeights) }))
       .sort(compareScoredTrackRows)
       .slice(0, limit)
       .map((entry, index) => trackRowToRecommendation(entry.row, entry.score, index + 1));
@@ -1816,13 +1809,14 @@ export function recommendFromFavorites(
     });
     const weights = favoriteRows.map((row) => options.weightsByTrackId?.[row.track_id] ?? 1);
     const centroid = buildCentroid(vectors, weights);
+    const vectorWeights = readVectorWeights(readEmbeddedManifest(database), centroid.length);
     const candidates = database.query(
       `SELECT ${buildTrackSelectList(columnSupport)} FROM tracks`,
     ).all() as PersistedTrackRow[];
 
     return candidates
       .filter((row) => row.vector_json && !excluded.has(row.track_id))
-      .map((row) => ({ row, score: cosineSimilarity(centroid, JSON.parse(row.vector_json as string) as number[]) }))
+      .map((row) => ({ row, score: cosineSimilarity(centroid, JSON.parse(row.vector_json as string) as number[], vectorWeights) }))
       .sort(compareScoredTrackRows)
       .slice(0, limit)
       .map((entry, index) => trackRowToRecommendation(entry.row, entry.score, index + 1));
@@ -1849,6 +1843,7 @@ export function openSqliteSimilarityDataset(dbPath: string): SimilarityDataset {
         trackCount: trackCountRow.count,
         hasTrackIdentity: columnSupport.hasTrackId && columnSupport.hasSongIndex,
         hasVectorData: vectorCountRow.count > 0,
+        vectorWeights: readVectorWeights(readEmbeddedManifest(database)),
       },
       readRandomTracksExcluding(limit, excludedTrackIds, random) {
         const readonlyDatabase = openReadonlyDatabase(dbPath);

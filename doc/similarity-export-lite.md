@@ -129,18 +129,12 @@ Semantics:
 
 ## 5.1 Vector Dimensionality
 
-`vector_dimensions` is the number of embedding components per track.
+Read the number of dimensions from the manifest and the file header. The
+generator uses the dimensions stored in the source SQLite export. If the source
+has no vectors, the generator uses its ratings.
 
-- Allowed values in this schema: any positive integer representable by the file header.
-- **Read it from the manifest and from the file header. Never hardcode it.** It was 4 in
-  the 0.5-era releases and is **58** from 0.7.0, and it is expected to grow again.
-- The current generator preserves the upstream SQLite vector dimensionality when `vector_json` is present.
-- When the upstream export lacks `vector_json`, fallback values are `[e, m, c]` or `[e, m, c, p]`.
-
-The 58 dimensions of the current vector are 24 perceptual descriptors from rendered
-audio, 11 pitch and texture descriptors from rendered audio, and 23 derived from the SID
-register-write trace — the playroutine, not the sound. See `doc/similarity-export.md` for
-the full description.
+The published vector has 23 perceptual, 11 pitch and texture, and four voice
+count dimensions. See [The similarity vector](similarity-export.md#the-similarity-vector).
 
 ## 5.2 Normalisation
 
@@ -149,7 +143,7 @@ Two normalisations apply, in this order, and a consumer needs to know about both
 **Upstream, at export time: rank-uniform.** Each dimension is sorted independently across
 the whole corpus and a track's value replaced by `(r + 0.5) / n`, where `r` is its 0-based
 rank and `n` the corpus size, with ties receiving the mean of the values their span would
-have taken. The manifest records this as `vector_normalisation: "rank-uniform"`. Every
+have taken. The full manifest records this as `vector_normalisation: "rank-uniform"`. Every
 dimension is therefore **corpus-relative**: 0.9 means "higher than 90% of this corpus in
 this dimension", and vectors from two different corpora are not comparable. This is
 skipped entirely for widths ≤ 4.
@@ -168,56 +162,12 @@ Invalid vectors:
 
 ## 5.3 Similarity Semantics
 
-**"Similarity" means WEIGHTED cosine, and the weights are in the manifest.** Read
-`similarity_metric` and, when it is `"weighted-cosine"`, `vector_weights`:
+Read `similarity_metric` from the manifest. For `weighted-cosine`, apply
+`vector_weights` to the dot product and both norms. For `cosine`, use unit
+weights. Each dimension of the published vector has weight 1.
 
-```
-similarity(a, b) =  Σ wᵢ·aᵢ·bᵢ  /  ( √(Σ wᵢ·aᵢ²) · √(Σ wᵢ·bᵢ²) )
-```
-
-Range: `[-1.0, +1.0]`.
-
-Three things about this formula are easy to get wrong, and each produces a plausible
-result that is quietly different:
-
-1. **The weight is applied to the dot product AND to both norms.** Reweighting only the
-   dot product gives a different ranking.
-2. **It is equivalent to a plain cosine over vectors scaled component-wise by `√wᵢ`.**
-   That is the cheap implementation: scale each vector once at load, re-normalise, and
-   every subsequent comparison is an ordinary dot product.
-3. **Weighted cosine is scale-invariant per vector**, so the L2 normalisation in §5.2 is
-   not an obstacle. Applying the weights to the vectors reconstructed from this bundle
-   reproduces the full export's ranking.
-
-When `similarity_metric` is `"cosine"` — which is the case for legacy widths ≤ 4 — no
-weights are published and similarity is the plain `dot(V_a, V_b)`. Weighting is selected
-by vector width; an unrecognised width receives none, because applying weights derived for
-one vector definition to a different one is worse than applying none.
-
-### Why this section exists
-
-Until 0.8.0 the weight table lived only in SIDFlow's TypeScript source. It was not in the
-bundle, not in any manifest, and not mentioned in this document. **A consumer who
-implemented this specification exactly computed a plain cosine and agreed with the
-authoritative neighbours on roughly half their results**, with no way to notice — both
-answers look like plausible recommendations.
-
-Measured over 3,000 seeds against the full export's stored neighbours:
-
-| What the consumer computes | R@1 | R@25 |
-|---|---:|---:|
-| lite vectors, weighted cosine | **0.9827** | **0.9878** |
-| lite vectors, plain cosine | 0.4783 | 0.5048 |
-
-And on a station grown from 5 favourites, top-50, over 400 trials: **0.982** overlap with
-the authoritative result using the weights, **0.403** without them.
-
-The quantisation in §6 costs about 1.5% of neighbours. The missing weight table cost 50%.
-
-You can check an implementation against the authoritative export with
-`scripts/verify-lite-against-full.ts`, which decodes the bundle from this specification
-rather than with SIDFlow's own reader and takes the metric from the manifest. Measured on
-the 0.8.0 bundle over 1,000 seeds: R@25 = 0.9868, R@1 = 0.9850.
+Check an implementation against the full export with
+`scripts/verify-lite-against-full.ts`.
 
 ---
 

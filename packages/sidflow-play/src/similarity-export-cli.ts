@@ -66,13 +66,13 @@ const ARG_DEFS: ArgDef[] = [
     name: "--dims",
     type: "string",
     description:
-      "Vector dimensions to export: auto (default, use the full stored vector), or 3 / 4 for the legacy rating-only vector",
+      "Vector dimensions: auto (default, use the published projection), or 3 / 4 for ratings only",
     defaultValue: "auto",
   },
   {
     name: "--include-vectors",
     type: "boolean",
-    description: "Persist rating vectors for offline centroid queries",
+    description: "Store vectors for offline similarity queries",
     defaultValue: true,
   },
   {

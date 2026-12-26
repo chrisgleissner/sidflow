@@ -158,16 +158,7 @@ export function pruneCandidates(
   neighboursPerTrack: number,
   alpha: number,
   distance: SelectionDistance,
-  /**
-   * Edges to keep before the rule runs, and to let the rule prune against.
-   *
-   * Used to reserve slots for the seed's nearest neighbours. Diversification is what makes the
-   * graph navigable, and it is also what costs retrieval quality: measured on the HVSC corpus, a
-   * fully diversified 3-edge graph raises nDCG@10 by 14.35% and drops composer lift by 21.12%,
-   * because the third slot goes to a long edge that is much less likely to share a composer.
-   * Reserving the nearest slots keeps the near matches a consumer reads a neighbour table for and
-   * spends only the remainder on reach.
-   */
+  /** Edges reserved before diversification. */
   preKept: ReadonlyArray<NeighbourCandidate> = [],
 ): NeighbourCandidate[] {
   const kept: NeighbourCandidate[] = [...preKept].slice(0, neighboursPerTrack);

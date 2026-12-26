@@ -14,10 +14,11 @@ import {
 import {
   buildSimilarityTrackId,
   stableSimilarityScore,
+  readEmbeddedManifest,
   type SimilarityExportRecommendation,
 } from "./similarity-export.js";
 import { compareUtf8Bytewise } from "./utf8-byte-order.js";
-import { cosineSimilarity, weightsForDimensions } from "./vector-similarity.js";
+import { cosineSimilarity, readVectorWeights } from "./vector-similarity.js";
 import { HVSC_VERSION_UNKNOWN } from "./hvsc-version.js";
 import {
   buildStyleMaskIndex,
@@ -100,26 +101,9 @@ export interface LiteSimilarityExportManifest {
   track_count: number;
   file_count: number;
   vector_dimensions: number;
-  /**
-   * How to compare two vectors from this bundle: "weighted-cosine" or "cosine".
-   *
-   * This matters more for lite than for full, because lite is the profile a third
-   * party is expected to implement from the specification alone. Until 0.8.0 the
-   * weight table existed only in TypeScript source, so a consumer who followed the
-   * published spec exactly computed plain cosine and agreed with the authoritative
-   * neighbours on 48% of results while having every reason to believe they were
-   * correct.
-   */
+  /** Metric for comparing the stored vectors. */
   similarity_metric?: "weighted-cosine" | "cosine";
-  /**
-   * The per-dimension weights, one per stored dimension. Present for
-   * "weighted-cosine" only.
-   *
-   * Lite stores each vector L2-normalised, which is not an obstacle: weighted cosine
-   * is scale-invariant per vector, so applying these to the reconstructed lite vectors
-   * reproduces the full export's ranking. Measured R@25 = 0.988 against full's stored
-   * neighbours; the residual 1.2% is product quantisation, not the metric.
-   */
+  /** One weight per dimension when the metric is "weighted-cosine". */
   vector_weights?: readonly number[];
   pq_subspaces: number;
   pq_centroids_per_subspace: number;
@@ -184,38 +168,14 @@ async function computeFileChecksum(filePath: string): Promise<string> {
   return createHash("sha256").update(payload).digest("hex");
 }
 
-/**
- * Inherit the HVSC release from the source export's own embedded manifest.
- *
- * A derived bundle describes the same corpus as the artefact it was derived from, so
- * the provenance should follow the data rather than be re-read from whatever machine
- * runs the conversion — those can differ, and when they do the source is right.
- */
-function readSourceHvscVersion(database: Database): string | null {
+export async function readLiteSimilarityManifest(filePath: string): Promise<LiteSimilarityExportManifest | null> {
   try {
-    // A source without a meta table is a legitimate shape — the tests build minimal
-    // sidcorr-1 databases by hand — so probe for it rather than treating its absence
-    // as an error worth reporting.
-    const hasMeta = database
-      .query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'meta'")
-      .get() as { name: string } | null;
-    if (!hasMeta) {
-      return null;
-    }
-    const row = database.query("SELECT value FROM meta WHERE key = ?").get("manifest_json") as
-      | { value: string }
-      | null;
-    if (!row) {
-      return null;
-    }
-    const parsed = JSON.parse(row.value) as { hvsc_version?: unknown };
-    return typeof parsed.hvsc_version === "string" ? parsed.hvsc_version : null;
+    return JSON.parse(await readFile(computeManifestPath(filePath), "utf8")) as LiteSimilarityExportManifest;
   } catch (error) {
-    console.debug(
-      `Could not read hvsc_version from the source export's manifest: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw error;
+    }
+    console.debug(`Lite similarity manifest is absent for ${filePath}: ${String(error)}`);
     return null;
   }
 }
@@ -311,6 +271,7 @@ function scoreRows(
   weightsByTrackId: Record<string, number>,
   excludeTrackIds: Set<string>,
   limit: number,
+  vectorWeights: readonly number[] | null,
 ): SimilarityExportRecommendation[] {
   const favoriteRows = favoriteTrackIds
     .map((trackId) => rows.find((row) => row.track_id === trackId) ?? null)
@@ -332,7 +293,7 @@ function scoreRows(
 
   return rows
     .filter((row) => !favoriteTrackIds.includes(row.track_id) && !excludeTrackIds.has(row.track_id))
-    .map((row) => ({ row, score: cosineSimilarity(normalizedCentroid, row.vector) }))
+    .map((row) => ({ row, score: cosineSimilarity(normalizedCentroid, row.vector, vectorWeights) }))
     .sort(
       (left, right) => stableSimilarityScore(right.score) - stableSimilarityScore(left.score)
         || compareUtf8Bytewise(left.row.track_id, right.row.track_id),
@@ -381,7 +342,11 @@ function cloneTrackRow(row: LiteTrackRecord): SimilarityTrackRow {
   };
 }
 
-function buildDataset(sourcePath: string, rows: LiteTrackRecord[]): SimilarityDataset {
+function buildDataset(
+  sourcePath: string,
+  rows: LiteTrackRecord[],
+  vectorWeights: readonly number[] | null,
+): SimilarityDataset {
   const rowsByTrackId = new Map(rows.map((row) => [row.track_id, row]));
   // Corpus-relative, so it needs the whole set — computed once on first use rather than
   // on open, since most callers never ask for a style mask.
@@ -394,6 +359,7 @@ function buildDataset(sourcePath: string, rows: LiteTrackRecord[]): SimilarityDa
       trackCount: rows.length,
       hasTrackIdentity: true,
       hasVectorData: true,
+      vectorWeights,
     },
     readRandomTracksExcluding(limit, excludedTrackIds, random) {
       return pickRandomRows(rows, limit, excludedTrackIds, random).map(cloneTrackRow);
@@ -415,7 +381,7 @@ function buildDataset(sourcePath: string, rows: LiteTrackRecord[]): SimilarityDa
       }));
     },
     getNeighbors(trackId, limit = 20, excludeTrackIds = []) {
-      return scoreRows(rows, [trackId], {}, new Set(excludeTrackIds), Math.max(1, limit));
+      return scoreRows(rows, [trackId], {}, new Set(excludeTrackIds), Math.max(1, limit), vectorWeights);
     },
     getStyleMask(trackId) {
       if (!rowsByTrackId.has(trackId)) {
@@ -431,6 +397,7 @@ function buildDataset(sourcePath: string, rows: LiteTrackRecord[]): SimilarityDa
         options.weightsByTrackId ?? {},
         new Set(options.excludeTrackIds ?? []),
         Math.max(1, options.limit ?? 100),
+        vectorWeights,
       );
     },
   };
@@ -608,13 +575,13 @@ export async function buildLiteSimilarityExport(
     const manifestPath = computeManifestPath(options.outputPath, options.manifestPath);
     const sourceChecksum = await computeFileChecksum(options.sourceSqlitePath);
     const bundleChecksum = await computeFileChecksum(options.outputPath);
-    const sourceHvscVersion = readSourceHvscVersion(database);
-    const weights = weightsForDimensions(vectorDimensions);
+    const sourceManifest = readEmbeddedManifest(database);
+    const weights = sourceManifest?.include_vectors === false ? null : readVectorWeights(sourceManifest, vectorDimensions);
     const manifest: LiteSimilarityExportManifest = {
       schema_version: LITE_SIMILARITY_EXPORT_SCHEMA_VERSION,
       generated_at: new Date().toISOString(),
       corpus_version: options.corpusVersion ?? path.basename(options.sourceSqlitePath, path.extname(options.sourceSqlitePath)),
-      hvsc_version: options.hvscVersion ?? sourceHvscVersion ?? HVSC_VERSION_UNKNOWN,
+      hvsc_version: options.hvscVersion ?? sourceManifest?.hvsc_version ?? HVSC_VERSION_UNKNOWN,
       track_count: rows.length,
       file_count: orderedFilePaths.length,
       vector_dimensions: vectorDimensions,
@@ -772,5 +739,6 @@ export async function decodeLiteSimilarityExport(filePath: string): Promise<Deco
 export async function openLiteSimilarityDataset(filePath: string): Promise<SimilarityDataset> {
   const decoded = await decodeLiteSimilarityExport(filePath);
 
-  return buildDataset(filePath, decoded.rows);
+  const weights = readVectorWeights(await readLiteSimilarityManifest(filePath), decoded.rows[0]?.vector.length);
+  return buildDataset(filePath, decoded.rows, weights);
 }

@@ -12,7 +12,7 @@ A seamless stream of similar Commodore 64 SID songs.
 
 SIDFlow analyses your Commodore 64 SID music collection. It extracts audio features, learns your taste, and generates a continuous stream of similar tracks.
 
-SIDFlow 1.1.0 uses `libsidplayfp-wasm` 1.3.0 to read and play SID files through version 5,
+SIDFlow 1.2.0 uses `libsidplayfp-wasm` 1.3.0 to read and play SID files through version 5,
 including tunes that use up to 10 SIDs or an FM expansion chip.
 
 ## Choose your path
@@ -407,7 +407,7 @@ Production startup rejects default credentials, derived secrets, or a missing `J
 
 ### Build and publish portable similarity data
 
-Produces a self-contained SQLite bundle containing per-track ratings, feedback aggregates, and 58-dimensional similarity vectors (WAV spectral + SID register-trace hybrid) for offline and downstream consumers.
+Produces a self-contained SQLite bundle containing per-track ratings, feedback aggregates, and 38-dimensional similarity vectors from rendered audio and the SID register trace for offline and downstream consumers.
 
 Use this workflow when you need to create new data from a collection you control. If you only need the public HVSC results, use [published `sidflow-data` releases](#reuse-published-hvsc-analysis-data) instead.
 
@@ -530,7 +530,10 @@ Classification renders with **SIDLite** by default, and that default is measured
 | Cold-start nDCG@10, 24 dimensions | 0.0615 | 0.0766 | **−19.71%** | — |
 | Rating agreement, quadratic-weighted κ | — | — | 0.82–0.89 | — |
 
-reSIDfp is very slightly better in the WAV-derived subspace — the only place an audio model can act — but the effect fails multiplicity correction, reverses on cold start, and shrinks to +0.40% in the vector that ships, because 34 of the 58 dimensions read the SID register write trace and are identical under both engines by construction. Against roughly 7x the wall clock, it does not pay.
+The comparison uses the classification vector. Its SID trace dimensions describe
+register writes from the analysis window. See the
+[engine comparison](doc/station-quality.md#3-engine-choice-residfp-vs-sidlite) for
+the measurement details.
 
 `reSIDfp` remains the cycle-accurate reference. Choose it for audio fidelity — listening, A/B work, anything where you want the reference rendering itself. For *classification*, the measurement above is the reason not to.
 
@@ -593,7 +596,8 @@ These are enforced automatically too:
 
 ./scripts/sidflow-play export-similarity \
   --format tiny \
-  --source-sqlite data/exports/sidcorr-hvsc-full-sidcorr-1.sqlite \
+  --source-lite data/exports/sidcorr-hvsc-full-sidcorr-lite-1.sidcorr \
+  --neighbor-source-sqlite data/exports/sidcorr-hvsc-full-sidcorr-1.sqlite \
   --output data/exports/sidcorr-hvsc-full-sidcorr-tiny-1.sidcorr
 ```
 
@@ -641,18 +645,9 @@ Full schema and consumer workflow: [doc/similarity-export.md](doc/similarity-exp
 
 #### Classification vector reference
 
-Each exported song also gets a **58-number** similarity vector — the compact fingerprint used for similarity search and station building. It has three parts:
-
-| Part | Count | Read from | Documented in |
-|---|---|---|---|
-| Perceptual | 24 | The rendered WAV, plus SID register-state summaries | The table below |
-| Tonal | 11 | Note-level analysis of the SID register write trace | [station-quality.md](doc/station-quality.md) |
-| Playroutine and driver shape | 23 | How the driver code drives the chip | [station-quality.md](doc/station-quality.md) |
-
-The 34 trace-derived dimensions were added after measurement showed the 24 perceptual
-ones had stopped improving: on a held-out, composer-grouped split they take retrieval
-from nDCG@10 0.2340 to 0.5392. Only the 24 below depend on the SID emulation; the other
-34 read the register write trace, which the audio model never touches.
+Classification stores 24 perceptual, 11 pitch and texture, and 23 SID trace
+dimensions. The published vector has 38 equally weighted dimensions. See
+[The similarity vector](doc/similarity-export.md#the-similarity-vector).
 
 Sample record: [doc/examples/classification-vector-sample.json](doc/examples/classification-vector-sample.json)
 
@@ -670,7 +665,7 @@ Sample record: [doc/examples/classification-vector-sample.json](doc/examples/cla
 | `pwmActivitySid` | SID | How much pulse-width modulation is moving |
 | `filterCutoffMeanSid` | SID | Typical brightness of the SID filter |
 | `filterMotionFused` | Hybrid | How much the tone color sweeps over time |
-| `samplePlaybackRate` | SID | How much digi-sample playback is present |
+| `sidSamplePlaybackActivity` | SID | How much digi-sample playback is present |
 | `melodicClarityFused` | Hybrid | How clearly a lead melody stands out |
 | `bassPresenceFused` | Hybrid | How bass-heavy the tune feels |
 | `accompanimentShareSid` | SID | How much of the arrangement acts as backing parts |

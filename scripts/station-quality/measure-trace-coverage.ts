@@ -1,24 +1,5 @@
 #!/usr/bin/env bun
-/**
- * Is the improvement uniform across the corpus? No — and this measures by how much.
- *
- * 34 of the 58 similarity dimensions are read from the SID register write trace, and
- * they are where almost all of the measured gain came from. On the full 87,868-track
- * HVSC corpus, **16,398 tracks (18.66%) carry the empty-trace default**: all 22
- * playroutine and driver dimensions are exactly zero and `sidSilentFrameRatio` is 1.
- * Every one of them also has `sidTonalVariant: insufficient`, so all 34 trace-derived
- * dimensions are constant across the group.
- *
- * Those tracks are not silent — median RMS 0.0556 against 0.1021 for the rest, and only
- * 69 are truly silent — so they are real, audible tunes whose analysis window happens to
- * contain no traced register writes.
- *
- * The consequence for a listener is specific: a station seeded from one of those tracks
- * is built almost entirely from the 24 perceptual dimensions, which is close to the old
- * behaviour. Reporting one corpus-wide figure would hide that, so this splits it.
- *
- *   bun run scripts/station-quality/measure-trace-coverage.ts --features <combined.jsonl>
- */
+/** Measure retrieval for seeds with and without a usable SID register trace. */
 
 import { existsSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -27,9 +8,8 @@ import { groupOf, type Track } from "./metrics.js";
 import { cosineDistance, distanceMatrix, makeRanker, ndcgAtK, pairedBootstrap, splitByGroup } from "./harness.js";
 import { applyWeights, rankUniform, subsampleByGroup, weighted } from "./techniques.js";
 import { buildModel, loadFeatureRecords, type FeatureRecord } from "./load-features.js";
-import { SHIPPED_DIMENSION_NAMES, makeSpec } from "./vector-specs.js";
+import { PUBLISHED_SPEC, SHIPPED_DIMENSION_NAMES, makeSpec } from "./vector-specs.js";
 import {
-  SIMILARITY_APPENDED_DIMENSIONS,
   SIMILARITY_DRIVER_SHAPE_DIMENSIONS,
   SIMILARITY_PLAYROUTINE_DIMENSIONS,
 } from "../../packages/sidflow-classify/src/similarity-vector.js";
@@ -78,7 +58,7 @@ const keep = new Set(subsampleByGroup(identity, MAX_TRACKS).map((track) => track
 const records = all.filter((record) => keep.has(record.trackId));
 const model = buildModel(records);
 
-const SHIPPED = makeSpec("shipped", "", SHIPPED_DIMENSION_NAMES, SIMILARITY_APPENDED_DIMENSIONS);
+const SHIPPED = PUBLISHED_SPEC;
 const PERCEPTUAL = makeSpec("perceptual", "", SHIPPED_DIMENSION_NAMES, []);
 
 function tracksFor(spec: typeof SHIPPED): Track[] {
@@ -137,7 +117,7 @@ const results: Array<{
 
 process.stdout.write(`=== nDCG@${K}, split by whether the seed has a usable register trace ===\n`);
 evaluate("24-dim perceptual (previous)", tracksFor(PERCEPTUAL), "perceptual");
-evaluate("58-dim shipped", tracksFor(SHIPPED), "shipped");
+evaluate("published vector", tracksFor(SHIPPED), "shipped");
 
 const previous = results[0]!;
 const shipped = results[1]!;

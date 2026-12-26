@@ -392,6 +392,7 @@ export function orderStationTracksByFlow(
   vectorsByTrackId: Map<string, number[]>,
   adventure: number,
   random: () => number,
+  vectorWeights?: readonly number[] | null,
 ): SimilarityExportRecommendation[] {
   if (recommendations.length <= 2) {
     return [...recommendations];
@@ -413,7 +414,7 @@ export function orderStationTracksByFlow(
       .map((candidate) => {
         const candidateVector = vectorsByTrackId.get(candidate.track_id);
         const continuity = previousVector && candidateVector
-          ? cosineSimilarity(previousVector, candidateVector)
+          ? cosineSimilarity(previousVector, candidateVector, vectorWeights)
           : candidate.score;
         const blended = (continuity * 0.72) + (stableRecommendationScore(candidate.score) * 0.28);
         return { blended, candidate };
@@ -634,6 +635,7 @@ export async function buildStationQueue(
       readTrackVectorsByIds(datasetHandle, chosen.map((recommendation) => recommendation.track_id)),
       adventure,
       runtime.random,
+      datasetHandle.info.vectorWeights ?? null,
     );
     const nextDetails: StationTrackDetails[] = [];
     for (const recommendation of orderedChosen) {

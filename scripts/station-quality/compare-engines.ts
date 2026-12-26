@@ -20,8 +20,7 @@ import { groupOf, type Track } from "./metrics.js";
 import { cosineDistance, distanceMatrix, holmCorrection, makeRanker, ndcgAtK, pairedBootstrap, splitByGroup } from "./harness.js";
 import { applyWeights, rankUniform } from "./techniques.js";
 import { buildModel, loadFeatureRecords, type FeatureRecord } from "./load-features.js";
-import { SHIPPED_DIMENSION_NAMES, makeSpec } from "./vector-specs.js";
-import { SIMILARITY_APPENDED_DIMENSIONS } from "../../packages/sidflow-classify/src/similarity-vector.js";
+import { PUBLISHED_SPEC, SHIPPED_DIMENSION_NAMES, makeSpec } from "./vector-specs.js";
 import {
   buildRatingQuantiles,
   calibratedRatingFromRaw,
@@ -77,7 +76,7 @@ const residfpModel = buildModel(residfpRecords);
 const sidliteModel = buildModel(sidliteRecords);
 
 const WAV_ONLY = makeSpec("wav", "", SHIPPED_DIMENSION_NAMES, []);
-const FULL = makeSpec("full", "", SHIPPED_DIMENSION_NAMES, SIMILARITY_APPENDED_DIMENSIONS);
+const FULL = PUBLISHED_SPEC;
 
 function tracksFor(records: FeatureRecord[], model: ReturnType<typeof buildModel>, spec: typeof FULL): Track[] {
   return records.map((record) => ({
@@ -138,7 +137,7 @@ function contrast(label: string, a: { ndcg: number; perSeed: number[] }, b: { nd
 
 const coPrimary = [
   contrast("nDCG@10, 24 WAV-derived dims", arms.wavResidfp, arms.wavSidlite),
-  contrast("nDCG@10, full 58-dim vector", arms.fullResidfp, arms.fullSidlite),
+  contrast("nDCG@10, published vector", arms.fullResidfp, arms.fullSidlite),
 ];
 const holmRows = holmCorrection(coPrimary.map((row) => ({ name: row.label, p: row.p })));
 const holmByLabel = new Map(holmRows.map((row) => [row.name, row.adjusted]));
@@ -155,7 +154,7 @@ for (const [index, row] of coPrimary.entries()) {
 
 process.stdout.write("\n=== guardrails (cold start) ===\n");
 const coldWav = contrast("cold start, 24 dims", { ndcg: arms.wavResidfp.cold, perSeed: arms.wavResidfp.coldPerSeed }, { ndcg: arms.wavSidlite.cold, perSeed: arms.wavSidlite.coldPerSeed });
-const coldFull = contrast("cold start, 58 dims", { ndcg: arms.fullResidfp.cold, perSeed: arms.fullResidfp.coldPerSeed }, { ndcg: arms.fullSidlite.cold, perSeed: arms.fullSidlite.coldPerSeed });
+const coldFull = contrast("cold start, published vector", { ndcg: arms.fullResidfp.cold, perSeed: arms.fullResidfp.coldPerSeed }, { ndcg: arms.fullSidlite.cold, perSeed: arms.fullSidlite.coldPerSeed });
 for (const row of [coldWav, coldFull]) {
   process.stdout.write(
     `  ${row.label.padEnd(32)} reSIDfp ${row.residfp.toFixed(4)}  SIDLite ${row.sidlite.toFixed(4)}`

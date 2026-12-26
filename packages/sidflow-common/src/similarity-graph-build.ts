@@ -117,19 +117,7 @@ export interface VamanaBuildOptions {
    * corpus rather than clustering.
    */
   entryPointCount?: number;
-  /**
-   * Slots reserved for the seed's own nearest neighbours, before diversification chooses the rest.
-   *
-   * Diversification is what makes the graph navigable and it is also what costs retrieval quality.
-   * Measured on the HVSC corpus at alpha 1.5 with every slot diversified: nDCG@10 rises 14.35% over
-   * the withdrawn 0.8.2 — slot 0 becomes a genuinely closer match than 0.8.2's flow successor was —
-   * while composer lift falls 21.12%, because the remaining slots go to long edges that rarely share
-   * a composer. A release guardrail of 5% relative makes that unshippable.
-   *
-   * Reserving the nearest slots is the standard answer, and the same one HNSW reaches for with
-   * `keepPrunedConnections`: guarantee the near matches a neighbour table exists to provide, and
-   * spend only the remainder on reach.
-   */
+  /** Slots reserved for nearest neighbours before diversification. */
   forcedNearestSlots?: number;
   /** Progress callback, called with a fraction in [0,1]. */
   onProgress?: (fraction: number, label: string) => void;

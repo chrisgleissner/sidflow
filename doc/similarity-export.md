@@ -332,26 +332,20 @@ files too.
 
 ## The similarity vector
 
-`vector_json` holds a **58-dimension** vector per track. Read `vector_dimensions` from
-the manifest; never hardcode the width. It was 4 in the 0.5-era releases and 58 from
-0.7.0, and it is expected to grow again.
-
-The 58 dimensions come from three groups:
+`vector_json` holds 38 dimensions per published track.
 
 | Group | Dimensions | Source |
 |---|---:|---|
-| Perceptual | 24 | rendered audio — spectral, rhythmic and loudness descriptors |
-| Pitch and texture | 11 | rendered audio — tonal and harmonic descriptors |
-| Playroutine | 23 | the SID register-write trace, not the audio |
+| Perceptual | 23 | Rendered audio and SID register state |
+| Pitch and texture | 11 | Notes in the SID register trace |
+| Voice counts | 4 | Active voices in the SID register trace |
 
-The third group is what makes the vector composer-aware: it describes arrangement
-habit — how a tune drives the chip — rather than how it sounds.
+Read `vector_dimensions` from the manifest. The raw feature values are available
+in `features_json` and in the features sidecar.
 
 ### Normalisation: `rank-uniform`
 
-The manifest field `vector_normalisation` reads `rank-uniform`. This is not a detail a
-re-implementation can approximate, because a plausible-looking alternative produces
-different numbers and there is no way to notice from the outside.
+The manifest records `vector_normalisation: "rank-uniform"`.
 
 Each dimension is sorted **independently across the whole corpus**, and a track's value
 in that dimension is replaced by its position:
@@ -363,61 +357,22 @@ value = (r + 0.5) / n
 where `r` is the 0-based rank of the track in that dimension and `n` is the corpus track
 count. Midpoints, so values span `[0.5/n, 1 − 0.5/n]` and never reach exactly 0 or 1.
 
-**Ties receive the mean of the values their span would have taken.** That is load-bearing
-rather than cosmetic: SID features are full of exact ties — sample-playback activity and
-several waveform ratios are zero for most of the corpus — and giving tied values
-consecutive ranks would spread one repeated value across the whole quantile range in
-corpus order, turning arbitrary file ordering into a gradient the distance function can
-see. A perfectly constant dimension would become a perfect ramp.
-
-Two consequences worth stating plainly:
-
-- **Every dimension is corpus-relative.** A value of 0.9 means "higher than 90% of this
-  corpus in this dimension", not an absolute measurement. Vectors from two different
-  corpora are not comparable.
-- **Normalisation is skipped entirely for widths ≤ 4.** The legacy ratings vector holds
-  discrete 1–5 ratings whose absolute level is the meaning.
+Ties receive the mean rank for their span. Each dimension describes a
+track's rank in this corpus. Ratings vectors of width four or less retain
+their original 1 to 5 values.
 
 ### Similarity: weighted cosine
 
-**The metric is not plain cosine.** Neighbours in the `neighbors` table are ranked by a
-*weighted* cosine, and the weights are published in the manifest as `vector_weights`
-alongside `similarity_metric: "weighted-cosine"`.
+The published vector gives every dimension weight 1. Use `similarity_metric` and
+`vector_weights` from the manifest to reproduce the ranking for a given file.
 
-The weight is applied to the dot product **and to both norms**:
+For `weighted-cosine`, use one weight per dimension in the dot product and both norms.
 
 ```
-similarity(a, b) =  Σ wᵢ·aᵢ·bᵢ  /  ( √(Σ wᵢ·aᵢ²) · √(Σ wᵢ·bᵢ²) )
+similarity(a, b) = Σ wᵢ aᵢ bᵢ / (√(Σ wᵢ aᵢ²) √(Σ wᵢ bᵢ²))
 ```
 
-That is *not* a reweighting of the dot product alone, which produces a subtly different
-ranking. It is equivalent to a plain cosine over vectors whose components have each been
-scaled by `√wᵢ` — which is the cheapest way to implement it, since you can scale once and
-then use ordinary dot products.
-
-Because it is a cosine, it is **scale-invariant per vector**. The lite profile stores its
-vectors L2-normalised, and that is not an obstacle: applying these weights to lite's
-reconstructed vectors reproduces the full export's ranking.
-
-**A consumer that ignores the weights gets roughly half the correct neighbours.** Measured
-over 3,000 seeds against the full export's stored neighbours:
-
-| What the consumer computes | R@1 | R@25 |
-|---|---:|---:|
-| full vectors, weighted cosine *(reference)* | 0.9993 | 1.0000 |
-| lite vectors, weighted cosine | 0.9827 | 0.9878 |
-| full vectors, **plain** cosine | 0.4810 | 0.5055 |
-| lite vectors, **plain** cosine | 0.4783 | 0.5048 |
-
-On the product's actual primitive — a station grown from 5 favourites, top-50, 400 trials
-— weighted-vs-plain agreement is **0.403** on the whole corpus. Half the station is
-different, and nothing about the result looks wrong.
-
-Weighting is selected **by vector width**: a table maps each known width to its schedule.
-Widths at or below 4 are legacy ratings vectors and receive **no weighting**, so those
-manifests read `similarity_metric: "cosine"` and publish no `vector_weights`. An unknown
-width also receives no weighting — applying weights derived for one vector definition to a
-different one is worse than applying none.
+For `cosine`, use a weight of 1 for each dimension.
 
 Verify your implementation with:
 

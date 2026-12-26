@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+Similarity no longer uses values that identify the SID play routine. Station
+results change, and the lite file is smaller. Readers with 58 fixed weights
+must read the number of dimensions and the weights from the export.
+
 ## 1.1.0 (2026-12-26)
 
 ### SID file version 5

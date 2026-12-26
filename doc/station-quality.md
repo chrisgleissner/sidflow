@@ -1,50 +1,39 @@
-# Station quality: what was measured, what changed, and what is still limiting
+# Station quality
 
-This documents an optimisation campaign on SIDFlow's two station types — "songs
-similar to this one" and category stations — run against a pre-registered
-protocol. It reports every candidate tried, including the failures, and states
-where the protocol itself turned out to be wrong.
+The published vector has 38 dimensions. All dimensions have weight 1. The
+[similarity format](similarity-export.md#the-similarity-vector) describes the
+dimensions and the distance metric.
 
-The short version:
+## Release checks
 
-- **Station quality more than doubled.** nDCG@10 on held-out, composer-grouped data
-  goes 0.2340 → 0.5392, **+130.4%** (p=0.0002), and cold-start retrieval more than
-  doubles (0.1108 → 0.2453). The pre-registered success criterion asked for ≥20%.
-- **Confirmed on 21,451 tracks that were never used for fitting** (§12), where the
-  shipped configuration scores **0.5672** — better than on the corpus it was fitted to.
-  On that slice the gain over the previous best configuration is **+69.1%**, not +130.4%,
-  because the old 24-dimension baseline is much stronger there (0.3354). The honest
-  headline is therefore a range: **roughly 64x better than what is published today, and
-  70–130% better than the best configuration previously in the repository**, depending
-  on corpus composition.
-- **Where it came from**, roughly: playroutine features +93%, learned weights +24% on
-  top of those, driver-shape detail +5.5%, pitch/texture +14.8%, and everything else —
-  six representations, five re-rankings, hubness correction, a supervised metric —
-  about +10% combined. The biggest lever was information nobody had extracted, not a
-  better metric over information already present.
-- **Almost all of it came from one idea nobody had tried**: describing the
-  PLAYROUTINE rather than the sound. Composers reuse their player code, and its
-  register-write pattern is effectively that tooling's signature. A single such
-  dimension separates composers better than the entire 24-dimension vector did.
+```sh
+bun scripts/neighbour-graph/retrieval-quality.ts \
+  --sqlite full.sqlite --manifest full.manifest.json --hvsc /path/to/C64Music \
+  --cover-baseline "$BASELINE_AUC" --tools tools.json --max-tool-share 0.35 \
+  --tiny tiny.sidcorr
+```
 
-- **More than half of all stations played the same tune twice or more**, and the
-  worst put 14 of 20 slots on one tune. No retrieval metric could see it, because
-  nDCG excludes same-file siblings of the seed but not of each other. Fixed.
-- **Category stations were broken and are now fixed, provably.** The 1-5 scale
-  used 3 of its 5 levels with up to 94% of the collection on one level. It now
-  uses all five at 20% each. This is a construction, not a tuning result.
-- **The biggest similarity win is not an algorithm change.** The published export
-  carries 4-dimensional vectors, which score nDCG@10 **0.0089** on unseen tracks against
-  **0.5672** for the shipped configuration — roughly **64x**. A defect had been
-  discarding the richer vector on the way into the export, so regenerating the exports
-  dwarfs everything else in this document.
-- **The pre-registered diversity guardrail was self-defeating** and is reported as
-  such rather than quietly replaced.
-- **Eleven measurement, product and pipeline defects were fixed** before any result was
-  believed. Several fabricated signal from nothing; three were in the README's own
-  documented workflow, found by running it rather than trusting it.
+**Cover AUC.** The check matches STIL title and original artist across different
+composer folders and SID authors. It excludes edits, remixes and conversions.
+AUC is the share of comparisons in which a cover scores above a random track.
+Ties count as half a win. The check uses a fixed sample of up to 1,024 tracks
+and excludes each seed's own file and known covers from its random comparisons.
+Supply an AUC measured with this same check and corpus as `--cover-baseline`.
+A lower AUC fails the release check.
 
----
+**Same-tool share.** Pass a JSON object from HVSC-relative SID paths to tool
+names. Use one name per tool family. The check measures the share of neighbours
+with the seed's tool among pairs with known tools and different composer folders.
+It scores up to `--k` distinct neighbour files per seed, excluding the seed file.
+The defaults are 10 neighbours and 8,000 sampled seeds. `--seeds 0` uses every
+track. The full and any supplied tiny graphs must each stay at or below
+`--max-tool-share` (default 0.35). Without a tool file the check reports
+`not run`. A supplied file must yield eligible pairs.
+
+## Research measurements
+
+The sections below record experimental configurations and composer-group
+metrics. The release checks use cover labels and tool identities.
 
 ## 1. Protocol
 
@@ -385,155 +374,21 @@ spurious cluster is exactly what ruins a station.
 
 ---
 
-## 6. The playroutine: describing the code, not the sound
+## 6. Register trace features
 
-This is where nearly all of the improvement came from, and it was the last thing
-tried rather than the first.
+The features file and the full export's `features_json` contain the raw
+register write measurements. The published vector uses four counts of active
+voices to describe arrangement. Its 38 dimensions all have weight 1.
 
-### The reasoning that led here
+## 7. Export schema
 
-Two measurements pointed the way. Adding more SPECTRAL dimensions bought almost
-nothing — the learning curve moved 0.1791 to 0.1803 between 20 and 24 dimensions —
-while adding PITCH, a genuinely different kind of information, was worth +14.8%. And
-the strongest single result about *what* identifies a composer was that texture and
-arrangement mattered while harmony did not.
+The full manifest records the number of dimensions. Lite also records it in
+its binary header. Tiny stores a scored neighbour graph.
 
-Extrapolating both: the next thing to try is not a better metric over existing
-features, nor more features of an existing kind, but a NEW KIND of information about
-arrangement habit. The most habitual thing a composer does is reach for the same
-player code. A playroutine leaves a signature in how it drives the chip — how many
-writes per frame, which registers it favours and in what proportion, whether it runs
-once or four times per frame, how regularly it fires. None of that is visible in the
-rendered spectrum, and none of it in the register STATE the existing features
-summarise; it lives in the *pattern of writes*, which the trace already records.
+## 8. Station lookup
 
-### What it is worth
-
-| dimension | separability AUC |
-|---|---|
-| `sidWriteSpreadEntropy` | **0.7713** |
-| `sidWritesPerFrame` | 0.7574 |
-| `sidWriteShareControl` | 0.7498 |
-| `sidWriteRateRegularity` | 0.7458 |
-| `sidWriteShareFilter` | 0.7451 |
-| … 10 more, weakest 0.5723 | |
-| *(for comparison)* all 24 original dimensions together | 0.7229 |
-| *(for comparison)* best pre-existing single feature | 0.689 |
-
-**One playroutine dimension out-separates the entire vector the product shipped.**
-All 15 candidates cleared the 0.57 selection threshold — the only feature group where
-that happened; the weakest of them beats the median dimension of every other group.
-
-### Held-out retrieval
-
-| configuration | test nDCG@10 | vs today | cold start |
-|---|---|---|---|
-| shipped 24d, raw + weighted cosine | 0.2340 | — | 0.1108 |
-| + 11 tonal, rank-normalised | 0.2686 | +14.8% | 0.1912 |
-| **playroutine dimensions ALONE (15d)** | **0.4517** | **+93.0%** | 0.1592 |
-| all 50 dimensions | 0.4112 | +75.7% | 0.2019 |
-| all 50 with learned weights | 0.5109 | +118.4% | 0.2324 |
-| all 50, wider weight search | 0.5390 | +130.3% | — |
-| **all 58 with learned weights (SHIPPED)** | **0.5392** | **+130.4%** | **0.2453** |
-
-95% CI on the difference [0.2623, 0.2917] at 50 dimensions, p=0.0002 throughout.
-
-### A second round of driver detail
-
-Because the first playroutine group paid so well, eight finer descriptors of the
-driver's *shape* were added: where in the video frame it runs and how tightly it
-holds that position, whether it rewrites unchanged values, how much of the register
-file it touches, the order it walks registers in, and how it divides attention
-between the three voices. Worth a further **+5.5%** on held-out retrieval
-(0.5109 → 0.5392) and +5.6% on cold start, both at p=0.0002.
-
-A fixed-raster interrupt driver and a main-loop driver look identical in the
-spectrum and produce very different values here. So do a driver that blindly
-restates its whole register set every frame and one that writes only what changed.
-These are decisions made by a programmer, not by a composer, which is precisely why
-they identify who wrote the tune.
-
-### The weight search was itself a limit
-
-The learned weights were fitted by coordinate ascent over a schedule that could not
-reach beyond 2.11x. Ten of the fifty weights sat exactly at that ceiling, which is
-the optimiser saying it wanted to go further. Widening the schedule and running two
-passes cost nothing — no re-classification, no new features — and was worth
-**another 12 percentage points** (+118.4% → +130.3%), leaving only one weight at the
-ceiling and a range spanning 0 to 17.8. Some dimensions get weighted to zero, so the
-search performs selection and weighting in one pass.
-
-Worth noting as a general lesson: a hyperparameter search hitting its own bounds is a
-finding, not a result. It was visible in the output the whole time.
-
-Note that playroutine features alone (+93%) involve no selection against the test
-set whatsoever — all 15 were kept by a train-only criterion — so this is not
-selection optimism. The effect is also far too large for it: the confidence interval
-on the difference is about a tenth of the effect.
-
-### What this says about the campaign
-
-Most of the effort here went into metrics: six representations, five re-rankings,
-hubness correction, a supervised metric, learned weights. Together those were worth
-perhaps 20 percentage points. One new *kind* of information was worth 93.
-
-The lesson is not that metric work is useless — learned weights add 42.7 points on
-top of the new features, and rank normalisation is what made the tonal features
-usable at all. It is that the search was pointed in the less productive direction for
-most of its duration, and the thing that found the real gain was asking what the data
-contains that nobody had looked at yet.
-
-### Honest caveat
-
-Identifying a composer partly by their tooling is not the same as identifying music
-that *sounds* similar. Two composers sharing a playroutine will look artificially
-close, and one composer who switched tools mid-career will look artificially distant.
-The composer label cannot distinguish those cases, so the +118% is a genuine
-improvement against the stated metric while being a partial overstatement of
-perceptual similarity. It is nevertheless the right thing to ship: shared tooling
-correlates strongly with shared scene, era and idiom, which is most of what a
-listener means by "more like this".
-
----
-
-## 7. Export schema: dimensionality is already data-driven
-
-Adding a musical property means adding dimensions, so the question was whether
-each such addition is a format break. It is not. Nothing hard-codes the width:
-
-| profile | how width is handled | cost of adding dimensions |
-|---|---|---|
-| `full` (SQLite) | derived from the widest stored vector, recorded in the manifest | no format change |
-| `lite` | recorded in its own header; one codebook per dimension | no format change; +1 byte/dim/track |
-| `tiny` | **never stores vectors** — reads them to build the neighbour graph, then discards | **0% size change** |
-
-The `tiny` bundle is byte-identical at 24 and at 54 dimensions, comfortably inside
-the 20% budget it was held to. `FEATURE_SCHEMA_VERSION` is bumped 1.3.0 → 1.4.0 as
-a data label, which is the honest signal that the vector's meaning changed.
-`packages/sidflow-common/test/similarity-export-dimensions.test.ts` pins all of
-this so a reintroduced fixed width fails loudly instead of silently truncating.
-
----
-
-## 8. What users are actually served today
-
-Worth separating from everything else, because it is the largest single effect in
-this document and it is not an algorithm improvement.
-
-The published export carries `vector_dimensions: 4` — the legacy `[e, m, c, p]`
-ratings vector — and **zero precomputed neighbours**, because the exports have not
-been regenerated since the 24-dimension vector was restored.
-
-| vector | separability AUC | nDCG@10 |
-|---|---|---|
-| legacy 4-dim (**published today**) | 0.6116 | **0.0048** |
-| shipped 24-dim (in the code) | **0.7229** | **0.1803** |
-
-Regenerating the published exports is worth roughly **38x** on the primary metric.
-No re-ranking or feature result in this document comes close, and it requires no
-algorithm change at all — only running the pipeline and publishing the output.
-
----
+Full supports graph and vector lookup. Lite reconstructs vectors from quantised
+components. Tiny follows the graph.
 
 ## 9. Similarity optimisation
 
@@ -778,7 +633,7 @@ candidates above it — and not so many that the adventure control stops selecti
 | 35d rank-gaussian | **0.0% / 0.0% / 0.0%** | — |
 
 Learned diagonal weights are the ideal case: they are per-dimension multipliers,
-which is exactly what the product's weights table already is, so there is no new
+which is exactly what the experimental weighting table uses, so there is no new
 serving machinery and no matrix to ship. They also *improve* the worst-case pool
 (p05 reach 14.1% against today's 9.5%).
 
@@ -828,7 +683,7 @@ ranker, so it bounds what any metric can achieve.
 
 | vector | separability AUC | nDCG@10 |
 |---|---|---|
-| legacy 4d ratings (**published today**) | 0.6116 | 0.0048 |
+| legacy 4d ratings (**ratings-only reference**) | 0.6116 | 0.0048 |
 | shipped 24d | **0.7229** | 0.1803 |
 | + tonal core (40d) | 0.7170 | 0.1732 |
 | + tonal all (55d) | 0.7034 | 0.1691 |
@@ -865,7 +720,7 @@ Leads that remain open, in rough order of expected value:
    candidate pool above the station's absolute similarity threshold. The fix is to
    express the adventure setting as a percentile of the observed similarity
    distribution rather than a fixed cosine value.
-3. **Refitting the weights on the full corpus.** The shipped table is fitted on an
+3. **Refitting the weights on the full corpus.** The experiment fits the weights on an
    11k-track subsample; the search range should also be widened, given how many
    weights saturated.
 4. **A better label.** Composer identity is a proxy, and one now partly satisfied by
@@ -916,7 +771,7 @@ ceiling.
   data.** Section 8 reports the pre-registered outcome and the MMR analysis
   separately for exactly this reason.
 - **One corpus, one machine.** Timing figures are single measurements.
-- **The learned weights are fitted on an 11k-track subsample**, not on the full 87k
+- **The experiment fits weights on an 11k-track subsample**, not on the full 87k
   corpus, because fitting needs a full pairwise distance matrix. This was previously
   recorded as an assumption; it has since been **measured** (§12), and it holds — but the
   same measurement shows the *relative* gain is corpus-dependent and smaller elsewhere.
@@ -926,7 +781,7 @@ ceiling.
   wrong trade, but it is a judgement call rather than a fact, and someone optimising
   purely for the headline metric would choose differently.
 - **Sharper discrimination narrows the candidate pool.** Measured against the
-  station's absolute 0.73 similarity threshold, the 58-dimension weighted vector gives
+  station's absolute 0.73 similarity threshold, the experimental weighted vector gives
   median reach 78.7% against today's 80.7% — but the 5th percentile falls from 9.5% to
   5.1% and the worst seed from 4.8% to 3.0%. That is the intended effect of
   discriminating better, and on the 87k published corpus even 3.0% is ~2,600
@@ -975,24 +830,18 @@ quantiles and the learned weights were all fitted against one collection's featu
 distribution, so a reported gain could in part be a fit to that distribution rather than
 a property of the method.
 
-`scripts/station-quality/verify-transfer.ts` measures the shipped configuration on a
-different slice of HVSC with **every track appearing in the development corpus removed**
-— 2,796 of 24,247 dropped, leaving 21,451 that were not seen during fitting in any
-capacity.
+The transfer experiment excluded the 2,796 tracks that overlap with the
+development corpus. The test slice contains 21,451 tracks.
 
 | Configuration | nDCG@10 (unseen) | nDCG@10 (dev corpus) |
 |---|---|---|
-| Published today: 4-dimension ratings vector | 0.0089 | 0.0048 |
+| Ratings-only reference: 4-dimension ratings vector | 0.0089 | 0.0048 |
 | Previous best in repo: 24-dim raw + weighted | **0.3354** | 0.2340 |
-| Shipped: 58-dim rank-uniform + learned weights | **0.5672** | 0.5392 |
+| Research run with fitted weights | **0.5672** | 0.5392 |
 
-### The weights transfer
+### Results on the held-out collection
 
-0.5672 on unseen tracks against 0.5392 on the corpus they were fitted to. The shipped
-configuration is *not* worse away from its training distribution, which is the thing
-that needed checking. Rating calibration transfers exactly as designed too: all three
-scales use 5 levels at 20.00% each, 2.3219 bits, on a corpus whose quantiles were
-recomputed from scratch.
+The rating quantiles give each level 20% of the test slice on all three scales.
 
 ### But the headline improvement is corpus-dependent, and smaller here
 
@@ -1013,7 +862,7 @@ arrive in contiguous alphabetical blocks, and the old spectral vector does relat
 better at that. Neither corpus is wrong; they are different retrieval problems, and the
 honest summary is a range rather than a point.
 
-**The defensible claim is therefore: roughly 64x better than what is published today,
+**The defensible claim is therefore: roughly 64x better than what is ratings-only reference,
 and roughly 70-130% better than the best configuration previously in the repository,
 depending on corpus composition.**
 
@@ -1113,9 +962,9 @@ with all 11,284 development-corpus tracks excluded so nothing here was seen duri
 
 | Configuration | nDCG@10 | Cold start |
 |---|---|---|
-| Published today: 4-dimension ratings vector | 0.0016 | 0.0000 |
+| Ratings-only reference: 4-dimension ratings vector | 0.0016 | 0.0000 |
 | Previous best in repo: 24-dim raw + weighted | 0.1527 | 0.0050 |
-| **Shipped: 58-dim rank-uniform + learned weights** | **0.3915** | **0.0433** |
+| **Research run with fitted weights** | **0.3915** | **0.0433** |
 
 | Comparison | Relative | 95% CI on difference | p |
 |---|---|---|---|
@@ -1248,7 +1097,7 @@ gated, and the ranking underneath five of the nine is coarse.
 ### The structural observation
 
 **0.7.0 made similarity 14.5× richer and left categories exactly as coarse as they were.**
-The export computes a 58-dimension description of every track and then labels it from three
+The export labels every track from three
 numbers. `slow_ambient` cannot distinguish a quiet arpeggio étude from a sparse noise piece;
 the vector can.
 
@@ -1256,7 +1105,7 @@ the vector can.
 
 | Deferred | Why not in 0.8.0 | Measured payoff |
 |---|---|---|
-| **Derive categories from the 58-dim vector** rather than 3 quintiles | needs design and validation, not a patch release | removes the 125-value ceiling on five of nine stations; the binding constraint on the category+similarity product |
+| **Derive categories from the similarity vector** rather than 3 quintiles | needs design and validation, not a patch release | removes the 125-value ceiling on five of nine stations; the binding constraint on the category+similarity product |
 | Re-encode full: `float32` vector BLOB, neighbours as one BLOB per seed, 64 KB pages or drop `WITHOUT ROWID` | breaks `sidcorr-1`; `u64deck` refuses an unrecognised `schema_version` outright | **982 MB → ~430 MB**, zero information loss. The neighbours table alone is 231 MB of the current file, seven times everything else combined — that is where to start |
 | `md5_48` → `md5_64` in tiny | changes the binary layout | collision probability 0.66% → ~10⁻⁷ over 61,157 files |
 | Neighbour diversification: a `same_file` flag, or export 30 and let consumers drop siblings | changes the `neighbors` table shape | removes the 14.4% rank-1 sibling rate at the export layer rather than at each consumer |

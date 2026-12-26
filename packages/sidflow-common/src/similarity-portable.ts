@@ -30,6 +30,7 @@ export interface SimilarityDatasetInfo {
   trackCount: number;
   hasTrackIdentity: boolean;
   hasVectorData: boolean;
+  vectorWeights?: readonly number[] | null;
 }
 
 export interface PortableRecommendFromFavoritesOptions {

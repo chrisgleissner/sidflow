@@ -53,7 +53,7 @@ if (!FEATURES || !existsSync(FEATURES)) {
 const FORWARD_SELECTED = [
   "adsrPadRatioSid",
   "tempoFused",
-  "samplePlaybackRate",
+  "sidSamplePlaybackActivity",
   "filterCutoffMeanSid",
   "sidPolyphonyMean",
   "waveNoiseRatio",

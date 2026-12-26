@@ -600,7 +600,7 @@ experimentalTolerance = (complexity + (1 - mood) + preference) / 3
 Worth naming plainly: this is the entire input to the five **audio-led** styles, so each
 of their scores takes at most **125 distinct values** over any corpus — one per `(e,m,c)`
 cell, since `p` carries user feedback and is unset in a published export. That ceiling is
-the structural limit on the category axis. Deriving styles from the 58-dimension
+the structural limit on the category axis. Deriving styles from the similarity
 similarity vector is recorded as future work in `doc/station-quality.md`.
 
 ## 11.3 Persona Scoring And Bit Assignment
@@ -752,45 +752,10 @@ will make it thinner. Widening to `md5_64` costs 122 KB and drops the probabilit
 
 ## 12.0 This profile carries no vectors
 
-sidcorr-tiny-1 stores **no embedded vectors and no similarity floats**. Its 1,834,993
-bytes on HVSC decompose exactly as:
-
-| Section | Bytes |
-|---|---:|
-| file identities, `md5_48` @ 6 B × 61,157 | 366,942 |
-| per-file subsong count, 1 B × 61,157 | 61,157 |
-| style mask, 2 B × 87,868 | 175,736 |
-| packed ratings, 2 B × 87,868 | 175,736 |
-| neighbours, 3 B ordinal + 1 B similarity × 3 × 87,868 | 1,054,416 |
-| header + style table | ~1,006 |
-
-That is why the bundle barely moved (+0.9%) when the similarity vector went from 4 to 58
-dimensions: **its size is independent of vector width**.
-
-**The retrieval model is a decayed walk over the 3-neighbour graph, not vector search.**
-A reader MUST report `hasVectorData: false` and MUST NOT synthesise a vector from the
-packed ratings.
-
-SIDFlow's own reader did exactly that until 0.8.0: it reported `hasVectorData: true` and
-returned `[e, m, c, p ?? 3]` — a 4-element rating vector with at most 125 distinct
-positions across 87,868 tracks, sitting exactly at the legacy ratings width so it received
-no weighting either. A consumer that branched on the flag and did centroid arithmetic
-silently reproduced the 0.5-era degeneracy the vector work existed to fix.
-
-The same synthesised vector was, worse, the actual ranking key for favourites: the reader
-computed the neighbour walk and then overwrote every score with a cosine over those four
-numbers. Measured on a purpose-built corpus, a seed whose stored neighbours were `T6` @
-0.867 and `T7` @ 0.725 got them back **5th and 7th**, behind two tracks that were not its
-neighbours at all, and all 11 returned scores matched an independent rating cosine to 12
-decimal places while taking only **5 distinct values**. Fixed in 0.8.0; the bundle bytes
-were never involved.
-
-A consequence worth stating: **a favourites query whose seeds have no neighbour edges
-returns nothing**, rather than falling back to a ranking over a key known to be
-degenerate. An empty result is the honest answer when the graph has nothing to say.
-
-Consumers needing vector arithmetic should use `sidcorr-lite-1`, which carries the real
-58-dimension vectors in 8 MB.
+The file stores three neighbours and their quantised scores per track. Its size
+depends on the track and file counts. A reader reports `hasVectorData: false`.
+Use [sidcorr-lite-1](similarity-export-lite.md) for vector search. A favourites
+query returns an empty result if its seeds have no neighbour edges.
 
 ## 12.1 Graph traversal
 
