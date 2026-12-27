@@ -12,7 +12,7 @@ A seamless stream of similar Commodore 64 SID songs.
 
 SIDFlow analyses your Commodore 64 SID music collection. It extracts audio features, learns your taste, and generates a continuous stream of similar tracks.
 
-SIDFlow 1.2.0 uses `libsidplayfp-wasm` 1.3.0 to read and play SID files through version 5,
+SIDFlow 1.2.1 uses `libsidplayfp-wasm` 1.3.0 to read and play SID files through version 5,
 including tunes that use up to 10 SIDs or an FM expansion chip.
 
 ## Choose your path
@@ -115,8 +115,7 @@ The [sidflow-data README](https://github.com/chrisgleissner/sidflow-data#readme)
 
 Choose a published flavour by runtime need; the companion repository remains the authoritative source for release-specific asset names, checksums, and download instructions.
 
-The HVSC #86 similarity export covers **88,855 tracks in 61,721 files**. It excludes
-`MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Summer_Song.sid` because no player can play it.
+The HVSC #86 similarity export covers **88,856 tracks in 61,722 files**.
 
 **Start with lite.** In HVSC #85 measurements, lite reproduces the full export's top-25
 neighbours at R@25 = 0.987 and its favourite-seeded stations at 98% overlap, in 8 MB against
@@ -169,8 +168,8 @@ metric, the calibration corpus and the acceptance gates, including a listening t
 
 ### Use the SID ROM Dependency List
 
-The **SID ROM Dependency List** (format `sidromdep-1`) for HVSC #86 takes **19,272 bytes**.
-It lists **1,518 subtunes in 674 files**, keyed by full-file MD5 and one-based subtune.
+The **SID ROM Dependency List** (format `sidromdep-1`) for HVSC #86 takes **19,250 bytes**.
+It lists **1,517 subtunes in 673 files**, keyed by full-file MD5 and one-based subtune.
 Each listed subtune has four lane grades and at least one grade at or below the listing
 ceiling of 191. The [binary](data/exports/hvsc86-sidromdep-1.bin) and
 [manifest](data/exports/hvsc86-sidromdep-1.manifest.json) are checked in.
@@ -701,7 +700,7 @@ bun scripts/extend-corpus.ts plan --from /path/old/C64Music --to /path/new/C64Mu
 ```
 
 Set `features` to the path of the `features_*.jsonl` file in `added`. Repeat `--added` for
-any additional feature files. Use `--skip <sid path>` for a file no player can play.
+any additional feature files. Use `--skip <sid path>` for a file that gives no features.
 
 ```bash
 bun scripts/extend-corpus.ts merge --base published-features.jsonl.gz --plan delta/plan.json \

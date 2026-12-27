@@ -1,4 +1,4 @@
-/** ROM grades of the SID version 5 files, which the pinned native renderers cannot read.
+/** ROM grades of the files that the pinned native renderers cannot play: SID version 5, and tunes that need `withReachableStart`.
  *
  *   bun scripts/rom-dependency-list/compare-v5.ts <C64Music> <ROM directory> <rows.jsonl> [<index>/<count>]
  *
@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { withReachableStart } from "@sidflow/common";
 import { loadLibsidplayfp } from "libsidplayfp-wasm";
 import { buildInventory, type InventoryTune } from "../rom-grade/inventory.js";
 import { clockHzOf, computeTraceFeatures, toleranceCycles, traceFromFlat, traceGrade, type Trace } from "../rom-grade/trace-core.js";
@@ -59,10 +60,12 @@ function grade(tune: InventoryTune, song: number, seconds: number, reference: Tr
 
 // Optional: every <count>th tune from <index> on, to share the work between processes.
 const [index, count] = (process.argv[5] ?? "0/1").split("/").map(Number) as [number, number];
-const tunes = (await buildInventory(root)).tunes.filter(tune => tune.version === 5).filter((_, position) => position % count === index);
+const bytesOf = (tune: InventoryTune): Uint8Array => new Uint8Array(readFileSync(path.join(root, tune.path)));
+const needsStart = (tune: InventoryTune): boolean => { const file = bytesOf(tune); return withReachableStart(file) !== file; };
+const tunes = (await buildInventory(root)).tunes.filter(tune => tune.version === 5 || needsStart(tune)).filter((_, position) => position % count === index);
 const rows: string[] = [];
 for (const tune of tunes) {
-  const file = new Uint8Array(readFileSync(path.join(root, tune.path)));
+  const file = withReachableStart(bytesOf(tune));
   for (const { song, seconds } of tune.songsList) {
     const grades: Record<string, number> = {};
     for (const engine of ["sidlite", "residfp"] as const) {

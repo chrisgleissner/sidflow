@@ -26,7 +26,8 @@ import {
   type JsonValue,
   type SidFileMetadata,
   type SidflowConfig,
-  type TagRatings
+  type TagRatings,
+  withReachableStart
 } from "@sidflow/common";
 import { queueJsonlWrite, flushWriterQueue, clearWriterQueues, logJsonlPathOnce } from "./jsonl-writer-queue.js";
 import { essentiaFeatureExtractor, setUseWorkerPool, FEATURE_EXTRACTION_SAMPLE_RATE } from "./essentia-features.js";
@@ -1659,7 +1660,7 @@ export const defaultExtractMetadata: ExtractMetadata = async ({ sidFile, relativ
     try {
       const engine = await createEngine();
       const sidBuffer = new Uint8Array(await readFile(sidFile));
-      await engine.loadSidBuffer(sidBuffer);
+      await engine.loadSidBuffer(withReachableStart(sidBuffer));
       const info = metadataFromTuneInfo(engine.getTuneInfo());
       if (info) {
         return info;

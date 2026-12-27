@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.1 (2026-12-27)
+
+### A tune that starts below the BASIC ROM
+
+`MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Summer_Song.sid` of HVSC 86 is part of
+the similarity data. Its code starts at $9FFF and goes on at $A000. libsidplayfp switches the BASIC
+ROM on for such a start address, so the tune stayed silent. SIDFlow now gives the engine a start
+address above the ROM. No other tune of HVSC 86 is concerned.
+
+- The similarity export covers 88,856 tracks in 61,722 files.
+- The tune does not need the C64 ROMs. The `hvsc86-sidromdep-1` list takes 19,250 bytes and contains
+  1,517 subtunes in 673 files.
 
 ## 1.2.0 (2026-12-26)
 
@@ -30,7 +42,8 @@ comparison for version 5 tunes.
 ### HVSC #86 data
 
 The similarity export covers 88,855 tracks in 61,721 files.
-`MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Summer_Song.sid` is omitted because no player can play it.
+`MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Summer_Song.sid` is omitted because this release
+cannot play it.
 The ROM grading covers 88,856 subtunes in 61,722 files. The checked-in
 `hvsc86-sidromdep-1` list takes 19,272 bytes and contains 1,518 subtunes in 674 files.
 

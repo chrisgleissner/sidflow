@@ -56,3 +56,4 @@ export * from "./similarity-hubness.js";
 export * from "./similarity-graph-build.js";
 export { createRomEligibilityLookup, romEngineId, romMask, romSetId, romConsumerProfile, ROM_AUDIT_ENGINES, type RomAuditEngine, ROM_DENY_SCHEMA, ROM_ELIGIBILITY_METHODOLOGY, REFERENCE_ROM_SHA256, type RomConsumerProfile, type RomDecision, type RomDenyList, type RomEligibility, type RomSelection } from "./rom-eligibility.js";
 export * from "./rom-dependency-list.js";
+export { withReachableStart } from "./sid-start.js";

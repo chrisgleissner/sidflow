@@ -1,4 +1,4 @@
-import { createLogger, ensureDir, pathExists, stringifyDeterministic, type JsonValue } from "@sidflow/common";
+import { createLogger, ensureDir, pathExists, stringifyDeterministic, withReachableStart, type JsonValue } from "@sidflow/common";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { appendFile, open, readFile, rm, writeFile } from "node:fs/promises";
@@ -478,7 +478,7 @@ export async function renderWavWithEngine(
   await emitDebugEvent("sid_file_read_complete");
 
   await emitDebugEvent("sid_load_start");
-  await engine.loadSidBuffer(sidBuffer, requestedSongIndex);
+  await engine.loadSidBuffer(withReachableStart(sidBuffer), requestedSongIndex);
   await emitDebugEvent("sid_load_complete");
 
   if (typeof songIndex === "number") {

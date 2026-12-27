@@ -12,6 +12,7 @@ import loadLibsidplayfp, {
     SidAudioEngine
 } from "libsidplayfp-wasm";
 // Import type directly from the libsidplayfp module to work around Next.js module resolution
+import { withReachableStart } from "./sid-start.js";
 import type { LibsidplayfpWasmModule } from "libsidplayfp-wasm/dist/libsidplayfp.js";
 
 type SpawnFunction = (
@@ -224,7 +225,7 @@ export class SidPlaybackHarness {
 
         const engine = await this.ensureEngine();
         const sidBytes = await this.readSidFile(options.sidPath);
-        await engine.loadSidBuffer(sidBytes);
+        await engine.loadSidBuffer(withReachableStart(sidBytes));
 
         if (typeof options.songIndex === "number") {
             await engine.selectSong(options.songIndex);

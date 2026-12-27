@@ -566,7 +566,7 @@ A consumer pins the printed manifest SHA-256 from a trusted release, then checks
 # 14. Worked Example
 
 The [HVSC #86 binary](../data/exports/hvsc86-sidromdep-1.bin) has a listing ceiling of 191
-and a recommended minimum grade of 128. It takes `224 + 674 * 17 + 1,518 * 5 = 19,272`
+and a recommended minimum grade of 128. It takes `224 + 673 * 17 + 1,517 * 5 = 19,250`
 bytes. The first file, `002100b97fa31cfebf0a8b9e04718931`, is
 `Computer_Adventure_BASIC.sid` and has five listed subtunes. The second,
 `00651345a47099ea7baa536e1811a7b8`, is `Strip_Poker_BASIC.sid` and has one.
@@ -581,26 +581,26 @@ The dump shows the header and the records for those two files.
 0010  56 00 00 00              hvsc_release = 86
 0014  1a f1 00 00              source_files = 61722
 0018  18 5b 01 00              source_subtunes = 88856
-001c  a2 02 00 00              file_count = 674
-0020  ee 05 00 00              decision_count = 1518
+001c  a1 02 00 00              file_count = 673
+0020  ed 05 00 00              decision_count = 1517
 0024  e0 00 00 00              file_table_offset = 224
-0028  c2 2c 00 00              file_table_bytes = 11458
-002c  a2 2d 00 00              decision_table_offset = 11682
-0030  a6 1d 00 00              decision_table_bytes = 7590
-0034  20 c2 50 26              header_crc32 = 0x2650c220
+0028  b1 2c 00 00              file_table_bytes = 11441
+002c  91 2d 00 00              decision_table_offset = 11665
+0030  a1 1d 00 00              decision_table_bytes = 7585
+0034  c0 a2 38 56              header_crc32 = 0x5638a2c0
 0038  11 00                    file_record_bytes = 17
 003a  05 00                    decision_record_bytes = 5
 003c  bf                       listing_ceiling = 191
 003d  80                       recommended_min_grade = 128
 003e  00 00                    reserved
-0040  bd 21 9b 88 54 a5 70 c5  payload_sha256
-0048  0e f2 1a 82 b6 36 b6 1c
-0050  74 0d 06 4c e0 38 dc 59
-0058  81 5c 92 e5 8f 0f 77 40
-0060  28 fe 33 ed ac 4c 73 a5  source_sha256
-0068  b2 8b 09 1a a9 9c a8 aa
-0070  aa 9d ee 39 47 fa 95 38
-0078  5a 40 66 5a e9 08 21 fe
+0040  51 66 3e d0 7e 14 f7 8d  payload_sha256
+0048  e7 8d 0c 70 0d d6 41 f7
+0050  9f 2c 33 df eb 66 0e 81
+0058  0f 83 c8 59 5b de a9 71
+0060  8e df d3 2c 15 a4 07 35  source_sha256
+0068  a9 a7 83 d5 c1 17 1c 36
+0070  62 1e 04 58 17 a4 79 ba
+0078  fa 77 44 57 55 f4 c5 bc
 0080  3e 95 93 4b dc 42 25 00  songlengths_sha256
 0088  59 24 3d 50 3c a1 ed 54
 0090  c3 64 2a 50 d5 9f a0 e3
@@ -620,12 +620,12 @@ The dump shows the header and the records for those two files.
 00f9  7b aa 53 6e 18 11 a7 b8
 0101  00                       decision_count_minus_1 = 0
 ...                             remaining file records
-2da2  00 00 ff 00 ff           file 0, subtune 1: grades 0, 255, 0, 255
-2da7  01 00 ff 00 ff           file 0, subtune 2: grades 0, 255, 0, 255
-2dac  02 00 ff 00 ff           file 0, subtune 3: grades 0, 255, 0, 255
-2db1  03 00 ff 00 ff           file 0, subtune 4: grades 0, 255, 0, 255
-2db6  04 00 ff 00 ff           file 0, subtune 5: grades 0, 255, 0, 255
-2dbb  00 00 ff 00 ff           file 1, subtune 1: grades 0, 255, 0, 255
+2d91  00 00 ff 00 ff           file 0, subtune 1: grades 0, 255, 0, 255
+2d96  01 00 ff 00 ff           file 0, subtune 2: grades 0, 255, 0, 255
+2d9b  02 00 ff 00 ff           file 0, subtune 3: grades 0, 255, 0, 255
+2da0  03 00 ff 00 ff           file 0, subtune 4: grades 0, 255, 0, 255
+2da5  04 00 ff 00 ff           file 0, subtune 5: grades 0, 255, 0, 255
+2daa  00 00 ff 00 ff           file 1, subtune 1: grades 0, 255, 0, 255
 ...                             remaining decision records
 ```
 
@@ -677,8 +677,8 @@ most of them near-perfect grades of 250 to 253; the release ceiling of 191 lists
 ceiling shrinks the file, raising it grows it; the full per-subtune grades stay available in the
 separately published grading results.
 
-The HVSC #86 release list contains 674 files and 1,518 subtunes, taking
-`224 + 17 * 674 + 5 * 1,518 = 19,272` bytes (18.8 KiB). Many of the listed subtunes
+The HVSC #86 release list contains 673 files and 1,517 subtunes, taking
+`224 + 17 * 673 + 5 * 1,517 = 19,250` bytes (18.8 KiB). Many of the listed subtunes
 share a file, so the list takes about half the design estimate.
 
 Test coverage at scale: a synthetic grading of 61,157 files and about 80,000 subtunes with a 3 %
@@ -773,5 +773,5 @@ sidromdep-1:
 - has no "unknown" value; unmeasured lanes are refused (or, in developer output, excluded and flagged)
 - carries SHA-256 provenance for the grading results, `Songlengths.md5`, the corpus and the grading
   methodology, plus the generator's recommended skip threshold
-- is exactly `224 + 17 * files + 5 * subtunes` bytes; 19,272 bytes for HVSC #86 (674 files, 1,518 subtunes)
+- is exactly `224 + 17 * files + 5 * subtunes` bytes; 19,250 bytes for HVSC #86 (673 files, 1,517 subtunes)
 - is generated only from complete grading results and verified by an exhaustive round trip
