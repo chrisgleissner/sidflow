@@ -1,4 +1,4 @@
-import { createLogger, parseSidFile, type SidClock } from "@sidflow/common";
+import { createLogger, parseSidFile, withReachableStart, type SidClock } from "@sidflow/common";
 import type { SidWriteTrace } from "libsidplayfp-wasm";
 import { readFile } from "node:fs/promises";
 
@@ -196,7 +196,7 @@ export async function captureSidWriteTraceSecondPass(
   try {
     engine.setSidWriteTraceEnabled(true);
     await engine.loadSidBuffer(
-      sidBuffer,
+      withReachableStart(sidBuffer),
       typeof options.songIndex === "number" ? Math.max(0, options.songIndex - 1) : 0
     );
 

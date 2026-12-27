@@ -10,6 +10,7 @@
  */
 
 import loadLibsidplayfp, { SidAudioEngine } from 'libsidplayfp-wasm';
+import { withReachableStart } from '@sidflow/common/sid-start';
 import { SABRingBufferProducer, type SABRingBufferPointers } from '../shared/sab-ring-buffer';
 
 let fastFromQuery = false;
@@ -187,7 +188,7 @@ class SidProducerWorker {
     );
     // ROM configuration applied
 
-    await this.engine.loadSidBuffer(message.sidBytes);
+    await this.engine.loadSidBuffer(withReachableStart(message.sidBytes));
     console.log('[SidProducer] ✓ Loaded SID buffer into engine');
 
     if (message.selectedSong !== undefined && message.selectedSong > 0) {

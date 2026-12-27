@@ -211,8 +211,8 @@ describe("codec", () => {
   test("decodes the HVSC #86 worked example from the shipped list", async () => {
     const bin = await readFile(new URL("../../../data/exports/hvsc86-sidromdep-1.bin", import.meta.url));
     const list = decodeRomDependencyList(bin);
-    expect(bin.length).toBe(19_272);
-    expect(list.header).toMatchObject({ hvscRelease: 86, sourceFiles: 61_722, sourceSubtunes: 88_856, fileCount: 674, decisionCount: 1518 });
+    expect(bin.length).toBe(19_250);
+    expect(list.header).toMatchObject({ hvscRelease: 86, sourceFiles: 61_722, sourceSubtunes: 88_856, fileCount: 673, decisionCount: 1517 });
     const adventure = "002100b97fa31cfebf0a8b9e04718931";
     const poker = "00651345a47099ea7baa536e1811a7b8";
     for (let subtune = 1; subtune <= 5; subtune++) {

@@ -1,6 +1,6 @@
 {
   "name": "@sidflow/common",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -8,6 +8,10 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./sid-start": {
+      "import": "./dist/sid-start.js",
+      "types": "./dist/sid-start.d.ts"
     }
   },
   "files": [

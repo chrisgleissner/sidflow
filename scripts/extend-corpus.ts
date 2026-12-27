@@ -13,7 +13,7 @@
  *   bun scripts/extend-corpus.ts merge --base <features.jsonl.gz> --plan <dir>/plan.json \
  *     --added <features_*.jsonl> --sid-engine sidlite --render-engine wasm --out <dir> [--skip <sid path>]...
  *
- * A file without features ends the merge. --skip leaves out one that no player can play.
+ * A file without features ends the merge. --skip leaves out one that SIDFlow cannot play.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
