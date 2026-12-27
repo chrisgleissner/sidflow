@@ -1,4 +1,5 @@
 import loadLibsidplayfp, { SidAudioEngine } from 'libsidplayfp-wasm';
+import { withReachableStart } from '@sidflow/common/sid-start';
 import type { PlaybackSessionDescriptor } from '@/lib/types/playback-session';
 import type { RateTrackInfo } from '@/lib/types/rate-track';
 import { telemetry } from '@/lib/telemetry';
@@ -426,7 +427,7 @@ export class SidflowPlayer {
             );
             this.throwIfAborted(signal);
 
-            await engine.loadSidBuffer(sidBytes);
+            await engine.loadSidBuffer(withReachableStart(sidBytes));
             this.throwIfAborted(signal);
 
             if (session.selectedSong > 0) {

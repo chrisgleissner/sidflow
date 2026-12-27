@@ -8,6 +8,10 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./sid-start": {
+      "import": "./dist/sid-start.js",
+      "types": "./dist/sid-start.d.ts"
     }
   },
   "files": [
