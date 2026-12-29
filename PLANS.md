@@ -1,3 +1,8 @@
+## Remove obsolete tracked files
+
+- [x] Check tracked consumers and preserve historical documents through permanent links.
+- [x] Validate the cleanup with three full local runs (3,123 passed each). Merge is gated on PR CI.
+
 ## Commit the sidromdep-1 list from the corrected HVSC #85 grading and prepare 1.0.0 (2026-10-31) — active
 
 - [x] Replace `data/exports/hvsc85-sidromdep-1.{bin,manifest.json}` with the list from the v2 grading
@@ -12,7 +17,7 @@
 
 ## Complete PR #112, full accelerated HVSC census and standalone Commander ROM list (2026-10-29) — active
 
-**Handover/resume prompt:** `doc/plans/rom-dependency-list-handover.md`.
+**Historical handover:** [`doc/plans/rom-dependency-list-handover.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/doc/plans/rom-dependency-list-handover.md).
 
 User decisions (2026-10-29): merge PR #112 first, then run a **fresh** accelerated
 census (`ROM_AUDIT_SAMPLE_CLOCK=1`) from merged main on this i5-14600K in one
@@ -365,8 +370,8 @@ Preserve original-checkout changes and historical checkpoints.
   target-host benchmark; classify all 87,868 HVSC85 subtunes and resolve every
   failed/unknown decision. Existing projection: 32.86h before 25% margin.
   Bounded 3.5h run is active; checkpoint count was 12,763/87,868 with 0 new
-  failed/unknown at handover. See `doc/plans/pr-111-handover.md` for the live
-  process, exact resume command, identities and next gates.
+  failed/unknown at handover. See [`doc/plans/pr-111-handover.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/doc/plans/pr-111-handover.md) for the historical
+  process, resume command, identities and validation gates.
 - [ ] Verify complete publication, reduce the GitHub payload to consumer data and
   essential reproducibility/provenance, run validation, commit and push PR updates.
 - [ ] Update PR title/body/state and require green CI/review before calling it merge-ready.
@@ -1479,9 +1484,9 @@ Raised by the user on 2026-07-30, after Phase 41's station change landed on the 
   Acceptance criteria:
   - `doc/similarity-export.md`, `doc/similarity-export-tiny.md`, the current station/runtime code, and the existing lite/tiny builders are cross-checked against the requested convergence target.
   - The audit identifies which pieces already exist, which are incomplete, and which contradict the required workflow.
-  - `WORKLOG.md` records the pipeline map, concrete gaps, and the evidence files inspected.
+  - [`WORKLOG.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) records the pipeline map, concrete gaps, and the evidence files inspected.
   Artifact requirements:
-  - `WORKLOG.md` audit entry with file-backed findings.
+  - [`WORKLOG.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) audit entry with file-backed findings.
 
 2. [IN_PROGRESS] P34-T02 Implement a single deterministic lite-transform path that works for both local and release-based full exports.
   Acceptance criteria:
@@ -1529,7 +1534,7 @@ Raised by the user on 2026-07-30, after Phase 41's station change landed on the 
   - `bun run build` passes.
   - `bun run test` is attempted three times and the literal outputs are recorded if the suite reaches `0 fail`; otherwise the blocker is recorded explicitly.
   Artifact requirements:
-  - Validation logs and test outputs referenced from `WORKLOG.md`.
+  - Validation logs and test outputs referenced from [`WORKLOG.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md).
 
 8. [IN_PROGRESS] P34-T08 Audit 2: prove or repair full/lite/tiny recommendation parity on the release-complete artifact set.
   Acceptance criteria:
@@ -1542,7 +1547,7 @@ Raised by the user on 2026-07-30, after Phase 41's station change landed on the 
 
 ### Progress
 
-- 2026-04-16: Re-opened the repo instructions, current Phase 34 state, the similarity-export specs, the existing audit prompt, and the shared runtime/test surfaces for a new release-backed parity pass driven by `doc/audits/audit2/prompt.md`. The prompt's core constraint is valid against the current tree: local `data/exports/` lite/tiny artifacts are partial validation bundles, so the next audit pass should prove or disprove parity against one coherent full/lite/tiny trio from the published `sidflow-data` release unless fresh local artifacts with matching counts are produced later for focused debugging.
+- 2026-04-16: Re-opened the repo instructions, current Phase 34 state, the similarity-export specs, the existing audit prompt, and the shared runtime/test surfaces for a new release-backed parity pass driven by [`doc/audits/audit2/prompt.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/doc/audits/audit2/prompt.md). The prompt's core constraint is valid against the current tree: local `data/exports/` lite/tiny artifacts are partial validation bundles, so the next audit pass should prove or disprove parity against one coherent full/lite/tiny trio from the published `sidflow-data` release unless fresh local artifacts with matching counts are produced later for focused debugging.
 - 2026-04-16: Confirmed the repo already has the right proof surfaces to reuse rather than replace: `scripts/run-tiny-export-equivalence-audit.ts`, `scripts/run-similarity-convergence.ts`, `packages/sidflow-play/test/station-portable-equivalence.test.ts`, and `packages/sidflow-common/test/similarity-export.test.ts`. Next step is to verify the actual manifest lineage and run those surfaces against the selected release-backed assets to determine whether any real full/lite/tiny divergence remains.
 - 2026-04-08: Read the required docs and live code paths in the requested order. Confirmed the repo already has local sqlite->lite conversion, direct sqlite->tiny conversion, release publication for sqlite/lite/tiny, and runtime loading for sqlite/lite/tiny, but it does not yet provide the requested convergence workflow.
 - 2026-04-08: Identified the concrete remaining gaps. The current tiny builder still consumes SQLite directly instead of lite, there is no dedicated CLI/script that downloads the latest full export release and runs the lite transform through the same code path, and the existing persona validation script is SQLite-only and models different personas instead of validating full-vs-tiny equivalence across the shared styles.
@@ -1638,7 +1643,7 @@ Plan document:
   - Build passes.
   - Required tests pass locally.
   - Real local execution covers sqlite -> lite/tiny generation plus non-interactive station runs.
-  - PLANS.md and WORKLOG.md capture final evidence and residual risks, if any.
+  - PLANS.md and [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) capture final evidence and residual risks, if any.
 
 ### Progress
 
@@ -1895,8 +1900,8 @@ Plan document:
   Acceptance criteria:
   - Hardened test passes with same expect() count ≥ previous count.
   - Both JSON outputs byte-identical.
-  - WORKLOG.md and STATE.json updated with audit findings and corrective actions.
-  Evidence: bun test run ×2 terminal output; updated STATE.json auditFindings section.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) and [STATE.json](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/STATE.json) updated with audit findings and corrective actions.
+  Evidence: bun test run ×2 terminal output; the archived `auditFindings` section.
 
 ## Phase 24 - Deterministic 300-song HVSC Persona Station E2E
 
@@ -1951,7 +1956,7 @@ Plan document:
 - 2026-03-30: Started Phase 26 for metadata-aware classification and persona-driven station design. Required repo docs reviewed (`PLANS.md`, `README.md`, `doc/developer.md`, `doc/technical-reference.md`) and the current recommendation surfaces audited in `packages/sidflow-play/src/persona-station.ts`, `packages/sidflow-play/src/station/{intent,queue,run}.ts`, `packages/sidflow-web/lib/{rate-playback.ts,feedback/features.ts,server/similarity-search.ts}`, and `packages/sidflow-common/src/{jsonl-schema.ts,sid-parser.ts,similarity-export.ts}`.
 - 2026-03-30: Added `doc/research/listener-personas.md`, recommending a late-fusion metadata-aware station layer over the existing 24D vector pipeline, a declarative persona policy model, hybrid scoring, metadata strictness modes, anti-collapse quotas, and an incremental file-level integration plan for CLI and web.
 - 2026-03-30: Refined `doc/research/listener-personas.md` to treat song titles as semantic metadata, including title-theme tagging, confidence-scored theme inference, title-driven persona support, and examples like "80s love songs" where title semantics must participate in station building.
-- 2026-03-30: Extended `doc/research/listener-personas.md` and `doc/research/listener-personas-prompt.md` to a consistent 10-mode first shipping set: 5 existing audio-led modes (`fast_paced`, `slow_ambient`, `melodic`, `experimental`, `nostalgic`) plus 5 metadata-aware modes (`hardware_purist`, `era_cartographer`, `composer_deep_dive`, `scene_archaeologist`, `title_theme_hunter`).
+- 2026-03-30: Extended `doc/research/listener-personas.md` and [`doc/research/listener-personas-prompt.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/doc/research/listener-personas-prompt.md) to a consistent 10-mode first shipping set: 5 existing audio-led modes (`fast_paced`, `slow_ambient`, `melodic`, `experimental`, `nostalgic`) plus 5 metadata-aware modes (`hardware_purist`, `era_cartographer`, `composer_deep_dive`, `scene_archaeologist`, `title_theme_hunter`).
 - 2026-03-30: Validation for Phase 26 passed. `bun run build:quick` completed with `tsc -b` success, and `bun run test` completed three consecutive times with `0 fail` on all runs. Integration-test summaries: run 1 `1 pass, 0 fail, 6652 expect() calls, [77.10s]`; run 2 `1 pass, 0 fail, 6652 expect() calls, [87.85s]`; run 3 `1 pass, 0 fail, 6652 expect() calls, [71.62s]`.
 - 2026-03-30: Audited the current repo state for this request. Confirmed `workspace/hvsc/C64Music` contains a full 60,572-file HVSC checkout locally, the root `bun run test` path only discovers `*.test.ts`, and the existing `integration-tests/e2e-suite.ts` is therefore not a mandatory test today.
 - 2026-03-30: Confirmed the strict classify pipeline already writes `features` plus a deterministic 24-dimensional `vector`, and the canonical completeness contract already exists in `hasRealisticCompleteFeatureVector()` / `inspectFeatureVectorHealth()`.
@@ -1993,7 +1998,7 @@ Plan document:
   Acceptance criteria:
   - Targeted classify stress runs complete under Bun or produce fresh instability evidence.
   - If Bun still crashes under bounded conditions, the wrapper defaults this workflow to Node.js.
-  - The chosen runtime is recorded in WORKLOG.md with justification.
+  - The chosen runtime is recorded in [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) with justification.
 
 7. [IN_PROGRESS] Run the full HVSC classify/export workflow and validate the SQLite output.
   Acceptance criteria:
@@ -2005,7 +2010,7 @@ Plan document:
   Acceptance criteria:
   - Five explicit personas each produce a station with at least 20 tracks.
   - Output evidence shows the station lists and meaningful differentiation between personas.
-  - PLANS.md and WORKLOG.md are fully updated with final outcomes and validation evidence.
+  - PLANS.md and [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) are fully updated with final outcomes and validation evidence.
 
 ### Progress
 
@@ -2056,13 +2061,13 @@ Plan document:
   Acceptance criteria:
   - The first 5,000 songs complete without process crash.
   - Completion rate is at least 99% with deterministic failure accounting.
-  - WORKLOG.md records processed, failures, retries, degraded count, throughput, and peak RSS evidence.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) records processed, failures, retries, degraded count, throughput, and peak RSS evidence.
 
 8. [done] Generate and validate five persona-driven radio stations.
   Acceptance criteria:
   - Five deterministic persona scoring functions are defined and exercised against the classified dataset.
   - Each persona rates a reproducible 10-song sample and produces a 100-song station artifact.
-  - WORKLOG.md records the output files and a concise coherence summary for each persona.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) records the output files and a concise coherence summary for each persona.
 
 ### Progress
 
@@ -2131,7 +2136,7 @@ The authoritative CLI workflow `bash scripts/run-similarity-export.sh --mode loc
 1. [done] Reproduce the live Mario 2SID stall with repo-local artifacts and use it as the only starting point for diagnosis.
   Acceptance criteria:
   - The real classify CLI repro runs under `scripts/run-with-timeout.sh` with `/usr/bin/time -v` and stores all evidence under `tmp/classify-stall/<timestamp>/`.
-  - WORKLOG.md records the exact command, timeout result, last structured event, and partial artifact list.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) records the exact command, timeout result, last structured event, and partial artifact list.
 
 2. [done] Localize whether the stall is in direct rendering, trace capture/flush, or worker-pool orchestration.
   Acceptance criteria:
@@ -2187,14 +2192,14 @@ The authoritative CLI workflow `bash scripts/run-similarity-export.sh --mode loc
 
 - 2026-03-28: Confirmed the current tree still has metadata-only continuation in `packages/sidflow-classify/src/index.ts` and WAV-only degradation logging in `packages/sidflow-classify/src/sid-native-features.ts`; the live tests `packages/sidflow-classify/test/high-risk-render-failure.test.ts` and `packages/sidflow-classify/test/render-timeout.test.ts` still encode graceful degradation as success.
 - 2026-03-28: Reproduced the real hang with a hard-bounded CLI run on `GAMES/S-Z/Super_Mario_Bros_64_2SID.sid` using `threads=1`. `scripts/run-with-timeout.sh 45 -- ./scripts/sidflow-classify ...` timed out after 45s at 100% CPU with no forward progress beyond `render_start` for subtune 1; only the metadata sidecar and telemetry `.events.jsonl` were written.
-- 2026-03-28: Wrote the replacement prompt and roadmap in `doc/plans/hvsc-classification-stall-prompt.md`.
+- 2026-03-28: Wrote the replacement prompt and roadmap in [`doc/plans/hvsc-classification-stall-prompt.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/doc/plans/hvsc-classification-stall-prompt.md).
 
 ## Phase 17 - Full HVSC Fail-Fast Completion
 
 1. [IN_PROGRESS] Confirm the authoritative CLI contract end to end.
   Acceptance criteria:
   - README, package READMEs, wrapper scripts, and source entrypoints agree on the real classify/export/station commands.
-  - WORKLOG.md contains a concise contract summary covering required artifacts, fatal error classes, persistence rules, and downstream station inputs.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) contains a concise contract summary covering required artifacts, fatal error classes, persistence rules, and downstream station inputs.
 
 2. [TODO] Close any remaining fail-fast gaps in classification and wrapper orchestration.
   Acceptance criteria:
@@ -2218,7 +2223,7 @@ The authoritative CLI workflow `bash scripts/run-similarity-export.sh --mode loc
   Acceptance criteria:
   - `bash scripts/run-similarity-export.sh --mode local --full-rerun true` completes successfully.
   - Final evidence shows zero render-attempt exhaustion failures, zero missing-sidecar failures, zero WAV-only/metadata-only classification success paths, and internally consistent corpus counts.
-  - WORKLOG.md records the exact command, timestamps, counts, and output artifacts.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) records the exact command, timestamps, counts, and output artifacts.
 
 6. [TODO] Build and validate five persona stations sequentially.
   Acceptance criteria:
@@ -2230,7 +2235,7 @@ The authoritative CLI workflow `bash scripts/run-similarity-export.sh --mode loc
   Acceptance criteria:
   - README/docs reflect the actual fail-fast semantics and CLI usage where changed.
   - PLANS.md tasks are all marked done.
-  - WORKLOG.md contains final proof for classification, export, tests, and persona validation.
+  - [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md) contains final proof for classification, export, tests, and persona validation.
 
 ## Phase 15 - Full-Corpus Classification Stability Recovery
 
@@ -2265,7 +2270,7 @@ Make `bash scripts/run-similarity-export.sh --mode local --full-rerun true` comp
 - [x] Run targeted subset classifications, including the previously pathological 2SID repro and a bounded HVSC subset, while collecting RSS / fallback telemetry.
 - [x] Rework classification to fail fast on any render exhaustion or SID-native trace extraction failure; remove metadata-only/WAV-only classification fallback.
 - [ ] Run the full `bash scripts/run-similarity-export.sh --mode local --full-rerun true` validation.
-- [ ] Record final metrics summary and reproducibility evidence in `WORKLOG.md`.
+- [ ] Record final metrics summary and reproducibility evidence in [`WORKLOG.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md).
 - [ ] Re-run repository validation gates required by repo policy (`bun run build`, relevant targeted tests, then `bun run test` x3 once the classification changes are stable).
 
 ### Progress
@@ -2312,7 +2317,7 @@ Recover the SID classification pipeline by diagnosing and fixing the pathologica
 - [x] Reset `main` to `c392f08`
 - [x] Verify branch topology
 - [x] Create PLANS.md
-- [x] Create WORKLOG.md
+- [x] Create [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md)
 
 ## Phase 1 - Establish Baseline
 - [ ] Confirm pipeline builds and tests pass on fix branch
@@ -2372,7 +2377,7 @@ Recover the SID classification pipeline by diagnosing and fixing the pathologica
 - [ ] Root-cause write-up in doc/research/
 - [ ] Updated classification usage docs
 - [ ] Telemetry inspection guide
-- [ ] Final verification evidence in WORKLOG.md
+- [ ] Final verification evidence in [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md)
 
 ## Phase 10 - PR #87 Convergence
 
@@ -2412,7 +2417,7 @@ trace sidecars, silent-frame activity leakage, and waveform ratio dilution while
 keeping changes minimal and localized.
 
 ### Checklist
-- [ ] Record renderer-selection analysis and silent-fallback findings in `WORKLOG.md`
+- [ ] Record renderer-selection analysis and silent-fallback findings in [`WORKLOG.md`](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md)
 - [ ] Enforce WASM as the classification default when no engine is specified
 - [ ] Require explicit degraded-mode opt-in before classification may use `sidplayfp-cli`
 - [ ] Fail fast with a clear error when classification selects `sidplayfp-cli` without opt-in
@@ -2512,7 +2517,7 @@ Phase 11.
 - [ ] Add `lifecycleLogPath?` option to `GenerateAutoTagsOptions` (defaults to `logs/classification-detailed.jsonl`)
 - [ ] Add `logs/` to `.gitignore`
 - [ ] Create `doc/research/classification-logging-audit.md` with full evidence-based analysis
-- [ ] Update WORKLOG.md
+- [ ] Update [WORKLOG.md](https://github.com/chrisgleissner/sidflow/blob/d58258d2e01efe6c5aad53dd6493a1f166d32c09/WORKLOG.md)
 - [ ] Run `bun run build:quick` + targeted tests; fix any regressions
 - [ ] Run `bun run test` three times consecutively with 100% pass rate
 
